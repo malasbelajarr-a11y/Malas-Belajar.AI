@@ -3508,7 +3508,7 @@ export default function Home() {
             <div className="mt-7 grid gap-7 lg:grid-cols-[1fr_340px]">
               <section>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  {(sessionsQuery.data ?? []).map((session) => (
+                  {(sessionsQuery.data ?? []).filter((session) => session.id === "mls-utbk-full-2026-11-11").map((session) => (
                     <button
                       type="button"
                       key={session.id}
@@ -3637,7 +3637,7 @@ export default function Home() {
                     className="pixel-card mt-6 bg-yellow-300 p-6 text-center"
                     data-testid="tryout-result-card"
                   >
-                    <p className="pixel-label">SKOR IRT-LIKE</p>
+                    <p className="pixel-label">SKOR ESTIMASI UTBABY</p>
                     <p className="pixel-title mt-2 text-6xl text-violet-950">
                       {tryoutResult.score}
                     </p>
