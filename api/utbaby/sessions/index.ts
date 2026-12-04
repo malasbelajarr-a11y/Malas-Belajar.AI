@@ -19,7 +19,11 @@ export default async function handler(req: any, res: any) {
         level: String(data.level || row.level || "all"),
       };
     });
-    return res.status(200).json(sessions);
+    const requestedLevel = String(req.query?.level || "").toLowerCase();
+    const visibleSessions = requestedLevel
+      ? sessions.filter((session: any) => session.level === requestedLevel || session.level === "all")
+      : sessions;
+    return res.status(200).json(visibleSessions);
   } catch (error) {
     console.error("UTBABY_SESSIONS_LIST_ERROR", error);
     return res.status(500).json({ detail: error instanceof Error ? error.message : "Daftar UTBABY gagal dimuat." });
