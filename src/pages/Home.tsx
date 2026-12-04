@@ -847,32 +847,19 @@ function StudentAccountGateway({
                   </label>
                   <Input
                     value={accessCode}
-                    onChange={(e) => setAccessCode(e.target.value.toUpperCase())}
-                    placeholder="Contoh: MLS-MAN-2026"
+                    onChange={(e) => {
+                      const value = e.target.value.toUpperCase().replace(/\\s+/g, "");
+                      setAccessCode(value);
+                      if (/^MLS-MAN-\\d{4}$/.test(value)) setSelectedLevel("mandor");
+                      else if (/^MLS-NGU-\\d{4}$/.test(value)) setSelectedLevel("nguli");
+                      else if (/^MLS-SPV-\\d{4}$/.test(value)) setSelectedLevel("supervisor");
+                    }}
+                    placeholder="Masukkan kode dari mentor (mis. MLS-MAN-1234)"
                     className="font-mono uppercase font-black tracking-wider text-base border-2 border-violet-950"
                     data-testid="access-code-input"
                   />
 
-                  {/* Contoh Kode Cepat 1-Klik */}
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <span className="text-[10px] font-bold text-slate-500">
-                      Coba kode:
-                    </span>
-                    {sampleCodes.map((s) => (
-                      <button
-                        key={s.code}
-                        type="button"
-                        onClick={() => {
-                          setAccessCode(s.code);
-                          setSelectedLevel(s.level);
-                        }}
-                        className="rounded border border-violet-950 bg-yellow-100 px-2 py-0.5 font-mono text-[10px] font-black text-violet-950 hover:bg-yellow-200"
-                        data-testid={`sample-code-${s.level}`}
-                      >
-                        {s.code} ({s.label})
-                      </button>
-                    ))}
-                  </div>
+                  <p className="mt-2 text-[11px] text-slate-500">Level akan terdeteksi otomatis dari awalan kode. Gunakan kode aktif yang diberikan mentor, bukan kode contoh.</p>
                 </div>
               )}
 
