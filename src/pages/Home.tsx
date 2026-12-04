@@ -243,6 +243,19 @@ const levels: Record<
     color: "bg-violet-300",
   },
 };
+const levelOrder: Level[] = ["nguli", "mandor", "supervisor"];
+
+async function requestStudentLevelChange(user: User, newLevel: Level): Promise<User> {
+  const currentIndex = levelOrder.indexOf(user.level);
+  const targetIndex = levelOrder.indexOf(newLevel);
+  if (targetIndex === currentIndex) return user;
+  if (targetIndex < currentIndex) return requestStudentLevelChange(user, newLevel);
+  if (targetIndex !== currentIndex + 1) throw new Error("Kenaikan level harus bertahap: NGULI → MANDOR → SUPERVISOR.");
+  const code = window.prompt("Untuk naik ke " + levels[newLevel].label + ", masukkan kode akses dari mentor:");
+  if (!code?.trim()) throw new Error("Perpindahan level dibatalkan. Kode akses wajib untuk naik level.");
+  return apiPatch<User>("/auth/level", { level: newLevel, access_code: code.trim().toUpperCase() });
+}
+
 
 const normalize = (value: string) =>
   value.toLowerCase().replaceAll("−", "-").replace(/\s+/g, "");
@@ -559,7 +572,7 @@ function StudentAccountGateway({
 
   const switchLevelMutation = useMutation({
     mutationFn: (newLevel: Level) =>
-      apiPatch<User>("/auth/level", { level: newLevel }),
+      requestStudentLevelChange(user, newLevel),
     onSuccess: (updatedUser) => {
       setSelectedLevel(updatedUser.level);
       queryClient.setQueryData(["session"], updatedUser);
@@ -848,11 +861,11 @@ function StudentAccountGateway({
                   <Input
                     value={accessCode}
                     onChange={(e) => {
-                      const value = e.target.value.toUpperCase().replace(/\\s+/g, "");
+                      const value = e.target.value.toUpperCase().replace(/\s+/g, "");
                       setAccessCode(value);
-                      if (/^MLS-MAN-\\d{4}$/.test(value)) setSelectedLevel("mandor");
-                      else if (/^MLS-NGU-\\d{4}$/.test(value)) setSelectedLevel("nguli");
-                      else if (/^MLS-SPV-\\d{4}$/.test(value)) setSelectedLevel("supervisor");
+                      if (/^MLS-MAN-\d{4}$/.test(value)) setSelectedLevel("mandor");
+                      else if (/^MLS-NGU-\d{4}$/.test(value)) setSelectedLevel("nguli");
+                      else if (/^MLS-SPV-\d{4}$/.test(value)) setSelectedLevel("supervisor");
                     }}
                     placeholder="Masukkan kode dari mentor (mis. MLS-MAN-1234)"
                     className="font-mono uppercase font-black tracking-wider text-base border-2 border-violet-950"
@@ -883,8 +896,14 @@ function StudentAccountGateway({
                     </label>
                     <Input
                       value={accessCode}
-                      onChange={(e) => setAccessCode(e.target.value.toUpperCase())}
-                      placeholder="MLS-NGU-2026 atau kosongkan"
+                      onChange={(e) => {
+                        const value = e.target.value.toUpperCase().replace(/\s+/g, "");
+                        setAccessCode(value);
+                        if (/^MLS-MAN-\d{4}$/.test(value)) setSelectedLevel("mandor");
+                        else if (/^MLS-NGU-\d{4}$/.test(value)) setSelectedLevel("nguli");
+                        else if (/^MLS-SPV-\d{4}$/.test(value)) setSelectedLevel("supervisor");
+                      }}
+                      placeholder="Masukkan kode akses dari mentor"
                       className="font-mono uppercase border-2 border-violet-950"
                       data-testid="register-access-code-input"
                     />
@@ -1756,7 +1775,7 @@ function AppHeader({
 
   const switchLevelMutation = useMutation({
     mutationFn: (newLevel: Level) =>
-      apiPatch<User>("/auth/level", { level: newLevel }),
+      requestStudentLevelChange(user, newLevel),
     onSuccess: (updatedUser) => {
       queryClient.setQueryData(["session"], updatedUser);
       queryClient.invalidateQueries({ queryKey: ["session"] });
@@ -1982,7 +2001,7 @@ function Dashboard({
   const queryClient = useQueryClient();
   const switchLevelMutation = useMutation({
     mutationFn: (newLevel: Level) =>
-      apiPatch<User>("/auth/level", { level: newLevel }),
+      requestStudentLevelChange(user, newLevel),
     onSuccess: (updatedUser) => {
       queryClient.setQueryData(["session"], updatedUser);
       queryClient.invalidateQueries({ queryKey: ["session"] });
@@ -2496,7 +2515,7 @@ export default function Home() {
           item.kind === "pdf" ||
           item.kind === "ringkasan" ||
           item.kind === "cheatsheet";
-    const matchesLevel = !item.level || item.level === "all" || item.level === safeUser.level;
+    const matchesLevel = !item.level || item.level === "all" || levelOrder.indexOf(item.level as Level) <= levelOrder.indexOf(safeUser.level);
     return matchesSubtest && matchesKind && matchesLevel;
   });
   const activeLive = liveQuery.data?.[0];
