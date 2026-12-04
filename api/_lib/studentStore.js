@@ -108,6 +108,17 @@ export async function markAccessCodeUsed(student, code, newLevel) {
   }
   return updated;
 }
+export async function setStudentLevel(student, level) {
+  const updated = { ...student, level };
+  memoryStudents.set(updated.email, updated);
+  if (supabaseConfigured()) {
+    await supabaseRequest(`students?id=eq.${encodeURIComponent(updated.id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ level, updated_at: new Date().toISOString() }),
+    });
+  }
+  return updated;
+}
 export async function setStudentActive(student, active) {
   const updated = {...student,active};
   memoryStudents.set(updated.email,updated);
