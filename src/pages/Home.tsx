@@ -246,6 +246,51 @@ const levels: Record<
 
 const normalize = (value: string) =>
   value.toLowerCase().replaceAll("−", "-").replace(/\s+/g, "");
+
+function getRodiCorrectOption(question: Question): number {
+  const options = Array.isArray(question.options) ? question.options : [];
+  const answer = normalize(String(question.answer ?? ""));
+  const answerIndex = options.findIndex((option) => normalize(String(option)) === answer);
+  if (answerIndex >= 0) return answerIndex;
+
+  const rawKey = (question as any).correct_option;
+  if (rawKey !== null && rawKey !== undefined && rawKey !== "") {
+    const numericKey = Number(rawKey);
+    if (Number.isInteger(numericKey) && numericKey >= 0 && numericKey < options.length) {
+      return numericKey;
+    }
+    const letter = String(rawKey).trim().toUpperCase();
+    if (/^[A-E]$/.test(letter)) {
+      const letterIndex = letter.charCodeAt(0) - 65;
+      if (letterIndex < options.length) return letterIndex;
+    }
+  }
+  return -1;
+}
+
+function isRodiAnswerCorrect(question: Question, rawAnswer: string | undefined): boolean {
+  if (rawAnswer === undefined || rawAnswer.trim() === "") return false;
+
+  const options = Array.isArray(question.options) ? question.options : [];
+  if (options.length > 0) {
+    const value = rawAnswer.trim();
+    let selectedIndex = -1;
+    if (/^\d+$/.test(value)) {
+      const index = Number(value);
+      if (index >= 0 && index < options.length) selectedIndex = index;
+    } else if (/^[A-E]$/i.test(value)) {
+      const index = value.toUpperCase().charCodeAt(0) - 65;
+      if (index < options.length) selectedIndex = index;
+    } else {
+      selectedIndex = options.findIndex((option) => normalize(String(option)) === normalize(value));
+    }
+
+    const correctIndex = getRodiCorrectOption(question);
+    if (selectedIndex >= 0 && correctIndex >= 0) return selectedIndex === correctIndex;
+  }
+
+  return normalize(rawAnswer) === normalize(String(question.answer ?? ""));
+}
 const embedYoutube = (url: string) => {
   const match = url.match(
     /(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|live\/|embed\/))([^?&/]+)/,
@@ -2132,6 +2177,7 @@ export default function Home() {
   const [showAllQuestions, setShowAllQuestions] = useState(false);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [solutions, setSolutions] = useState<Record<string, boolean>>({});
+  const [rodiSubmitted, setRodiSubmitted] = useState(false);
   const [resourceKind, setResourceKind] = useState("module");
   const [resourceSubtest, setResourceSubtest] = useState("pu");
   const [selectedSession, setSelectedSession] = useState("utbaby-demo-2026");
@@ -2976,7 +3022,14 @@ export default function Home() {
                 <div className="flex gap-2">
                   <select
                     value={activeChapter}
-                    onChange={(event) => { setActiveChapter(event.target.value); setActiveSubbab(""); }}
+                    onChange={(event) => {
+                      setActiveChapter(event.target.value);
+                      setActiveSubbab("");
+                      setAnswers({});
+                      setSolutions({});
+                      setShowAllQuestions(false);
+                      setRodiSubmitted(false);
+                    }}
                     className="form-select"
                     data-testid="rodi-chapter-select"
                   >
@@ -3014,13 +3067,75 @@ export default function Home() {
                               ? ["Ide Pokok & Isi Teks","Inferensi","Sikap Penulis","Makna Konteks","Evaluasi Argumen"]
                               : ["Pemodelan","Aritmetika","Aljabar","Data & Statistika","Peluang","Optimasi"]
                   ).map((subbab) => (
-                    <button key={subbab} type="button" onClick={() => setActiveSubbab(subbab)}
+                    <button key={subbab} type="button" onClick={() => {
+                      setActiveSubbab(subbab);
+                      setAnswers({});
+                      setSolutions({});
+                      setShowAllQuestions(false);
+                      setRodiSubmitted(false);
+                    }}
                       className={"rounded-lg border-2 border-violet-950 px-3 py-2 text-xs font-black " + (activeSubbab === subbab ? "bg-pink-300" : "bg-violet-50")}>
                       {subbab}
                     </button>
                   ))}
                 </div>
               </div>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-violet-950 bg-white p-3">
+                <div>
+                  <p className="pixel-label">KUIS RODI</p>
+                  <p className="text-xs font-semibold text-slate-600">
+                    {displayedQuestions.length} soal dalam paket ini. Pilih jawaban, lalu kumpulkan.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {rodiSubmitted ? (
+                    <>
+                      <div className="rounded-lg border-2 border-violet-950 bg-yellow-300 px-3 py-1.5 text-center">
+                        <p className="pixel-label">NILAI</p>
+                        <p className="pixel-title text-xl text-violet-950">{displayedQuestions.length ? Math.round((displayedQuestions.filter((q) => isRodiAnswerCorrect(q, answers[q.id])).length / displayedQuestions.length) * 100) : 0}/100</p>
+                        <p className="text-[10px] font-black text-violet-900">
+                          {displayedQuestions.filter((q) => isRodiAnswerCorrect(q, answers[q.id])).length}/{displayedQuestions.length} benar
+                        </p>
+                      </div>
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setAnswers({});
+                          setSolutions({});
+                          setRodiSubmitted(false);
+                          setShowAllQuestions(false);
+                        }}
+                        data-testid="retry-rodi-quiz-button"
+                      >
+                        Ulangi
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      onClick={() => {
+                        setRodiSubmitted(true);
+                        setSolutions({});
+                        toast.success("Jawaban berhasil dikumpulkan. Nilaimu sudah dihitung!");
+                      }}
+                      disabled={displayedQuestions.length === 0}
+                      className="bg-yellow-300 font-black text-violet-950 hover:bg-yellow-400"
+                      data-testid="submit-rodi-quiz-button"
+                    >
+                      KUMPULKAN JAWABAN
+                    </Button>
+                  )}
+                </div>
+              </div>
+              {moduleQuery.isError && (
+                <p className="mt-3 rounded-lg border-2 border-rose-400 bg-rose-50 p-3 text-xs font-bold text-rose-800">
+                  Soal RODI gagal dimuat dari server. Coba muat ulang halaman.
+                </p>
+              )}
+              {!moduleQuery.isLoading && !moduleQuery.isError && displayedQuestions.length === 0 && (
+                <p className="mt-3 rounded-lg border-2 border-dashed border-violet-300 bg-white p-5 text-sm font-bold text-violet-900">
+                  Belum ada soal untuk subbab ini. Pilih subbab lain atau minta mentor menambahkan soal.
+                </p>
+              )}
               <div className="mt-5 grid gap-4 lg:grid-cols-2">
                 {displayedQuestions.map((question) => (
                   <Card
@@ -3029,11 +3144,24 @@ export default function Home() {
                     data-testid={`question-item-${question.id}`}
                   >
                     <CardHeader>
-                      <div className="flex items-center justify-between">
-                        <Badge>{question.difficulty}</Badge>
-                        <span className="font-mono text-xs">
-                          #{question.number}
-                        </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge>{question.difficulty}</Badge>
+                          {rodiSubmitted && (
+                            <Badge className={
+                              answers[question.id] === undefined || answers[question.id] === ""
+                                ? "bg-slate-500 text-white"
+                                : isRodiAnswerCorrect(question, answers[question.id])
+                                  ? "bg-emerald-600 text-white"
+                                  : "bg-rose-600 text-white"
+                            }>
+                              {answers[question.id] === undefined || answers[question.id] === ""
+                                ? "Belum dijawab"
+                                : isRodiAnswerCorrect(question, answers[question.id]) ? "Benar" : "Salah"}
+                            </Badge>
+                          )}
+                        </div>
+                        <span className="font-mono text-xs">#{question.number}</span>
                       </div>
                       <CardTitle
                         className="text-base leading-relaxed text-violet-950"
@@ -3054,67 +3182,93 @@ export default function Home() {
                           CETAK RODI · BUKA GOOGLE DRIVE
                         </a>
                       )}
-                      <div className="flex gap-2">
+                      {Array.isArray(question.options) && question.options.length > 0 ? (
+                        <div className="mt-3 grid gap-2">
+                          {question.options.map((option, optionIndex) => {
+                            const selected = answers[question.id] === String(optionIndex);
+                            const correctIndex = getRodiCorrectOption(question);
+                            const showCorrect = rodiSubmitted && correctIndex === optionIndex;
+                            const showWrong = rodiSubmitted && selected && correctIndex !== optionIndex;
+                            return (
+                              <button
+                                key={`${question.id}-option-${optionIndex}`}
+                                type="button"
+                                disabled={rodiSubmitted}
+                                aria-pressed={selected}
+                                onClick={() => setAnswers((current) => ({
+                                  ...current,
+                                  [question.id]: String(optionIndex),
+                                }))}
+                                className={`flex w-full items-start gap-3 rounded-lg border-2 px-3 py-3 text-left text-sm leading-relaxed transition ${showCorrect ? "border-emerald-600 bg-emerald-50 text-emerald-950" : showWrong ? "border-rose-600 bg-rose-50 text-rose-950" : selected ? "border-violet-950 bg-yellow-200 text-violet-950" : "border-violet-200 bg-white text-violet-950 hover:border-violet-500"}`}
+                                data-testid={`question-option-${question.id}-${optionIndex}`}
+                              >
+                                <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 text-xs font-black ${selected || showCorrect ? "border-violet-950 bg-violet-950 text-yellow-300" : "border-violet-300 bg-white text-violet-800"}`}>
+                                  {String.fromCharCode(65 + optionIndex)}
+                                </span>
+                                <span className="flex-1">{option}</span>
+                                {showCorrect && <span className="shrink-0 font-black text-emerald-700">✓</span>}
+                                {showWrong && <span className="shrink-0 font-black text-rose-700">✕</span>}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
                         <Input
                           value={answers[question.id] ?? ""}
-                          onChange={(event) =>
-                            setAnswers((current) => ({
-                              ...current,
-                              [question.id]: event.target.value,
-                            }))
-                          }
+                          disabled={rodiSubmitted}
+                          onChange={(event) => setAnswers((current) => ({
+                            ...current,
+                            [question.id]: event.target.value,
+                          }))}
                           placeholder="Jawabanmu"
                           data-testid={`question-input-${question.id}`}
                         />
-                        <Button
-                          onClick={() => {
-                            const correct =
-                              normalize(answers[question.id] ?? "") ===
-                              normalize(question.answer);
-                            toast[correct ? "success" : "error"](
-                              correct ? "Tepat!" : "Coba cek pembahasannya.",
-                            );
-                          }}
-                          data-testid={`question-check-btn-${question.id}`}
-                        >
-                          <Check className="h-4 w-4" />
-                        </Button>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSolutions((current) => ({
-                            ...current,
-                            [question.id]: !current[question.id],
-                          }))
-                        }
-                        className="mt-3 text-xs font-black text-violet-700 underline"
-                        data-testid={`toggle-solution-btn-${question.id}`}
-                      >
-                        {solutions[question.id]
-                          ? "Tutup pembahasan"
-                          : "Lihat pembahasan"}
-                      </button>
-                      {solutions[question.id] && (
-                        <div
-                          className="mt-3 rounded-lg bg-yellow-100 p-3 text-xs leading-relaxed text-violet-950"
-                          data-testid={`solution-panel-${question.id}`}
-                        >
+                      )}
+                      {rodiSubmitted && (
+                        <div className={`mt-3 rounded-lg border-2 p-3 text-xs leading-relaxed ${isRodiAnswerCorrect(question, answers[question.id]) ? "border-emerald-400 bg-emerald-50 text-emerald-950" : "border-rose-300 bg-rose-50 text-rose-950"}`}>
                           <p className="font-black">
-                            Jawaban: {question.answer}
+                            {answers[question.id] === undefined || answers[question.id] === ""
+                              ? "Belum dijawab — nilai soal ini 0."
+                              : isRodiAnswerCorrect(question, answers[question.id]) ? "✓ Jawabanmu benar." : "✕ Jawabanmu belum tepat."}
                           </p>
-                          {question.steps.map((step) => (
-                            <p key={step} className="mt-1">
-                              • {step}
-                            </p>
+                          <p className="mt-1 font-semibold">
+                            Kunci jawaban: {question.answer || question.options[getRodiCorrectOption(question)] || "Belum ditetapkan"}
+                          </p>
+                          {question.steps.map((step, index) => (
+                            <p key={`${question.id}-step-${index}`} className="mt-2">{index + 1}. {step}</p>
                           ))}
+                          {question.trap_tip && <p className="mt-2 rounded bg-white/80 p-2 font-semibold">Tips: {question.trap_tip}</p>}
                         </div>
+                      )}
+                      {!rodiSubmitted && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setSolutions((current) => ({
+                              ...current,
+                              [question.id]: !current[question.id],
+                            }))}
+                            className="mt-3 text-xs font-black text-violet-700 underline"
+                            data-testid={`toggle-solution-btn-${question.id}`}
+                          >
+                            {solutions[question.id] ? "Tutup pembahasan" : "Lihat pembahasan"}
+                          </button>
+                          {solutions[question.id] && (
+                            <div
+                              className="mt-3 rounded-lg bg-yellow-100 p-3 text-xs leading-relaxed text-violet-950"
+                              data-testid={`solution-panel-${question.id}`}
+                            >
+                              <p className="font-black">Jawaban: {question.answer}</p>
+                              {question.steps.map((step) => <p key={step} className="mt-1">• {step}</p>)}
+                            </div>
+                          )}
+                        </>
                       )}
                     </CardContent>
                   </Card>
                 ))}
               </div>
-              {activeQuestions.length > 6 && (
+              {!rodiSubmitted && activeQuestions.length > 6 && (
                 <Button
                   onClick={() => setShowAllQuestions(!showAllQuestions)}
                   className="mt-5"
