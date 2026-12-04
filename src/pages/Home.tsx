@@ -2257,14 +2257,14 @@ export default function Home() {
   });
   const sessionsQuery = useQuery({
     queryKey: ["utbaby-sessions", user?.level],
-    queryFn: () => apiGet<TryoutSummary[]>("/utbaby/sessions"),
-    enabled: Boolean(user && view === "utbaby"),
+    queryFn: () => apiGet<TryoutSummary[]>(`/utbaby/sessions?level=${user?.level ?? ""}`),
+    enabled: Boolean(user && user.level === "mandor" && view === "utbaby"),
     retry: false,
   });
   const tryoutQuery = useQuery({
-    queryKey: ["utbaby-detail", selectedSession],
+    queryKey: ["utbaby-detail", selectedSession, user?.level],
     queryFn: () => apiGet<TryoutDetail>(`/utbaby/sessions/${selectedSession}`),
-    enabled: Boolean(user && view === "utbaby" && selectedSession),
+    enabled: Boolean(user && user.level === "mandor" && view === "utbaby" && selectedSession),
     retry: false,
   });
   const leaderboardQuery = useQuery({
@@ -2273,7 +2273,7 @@ export default function Home() {
       apiGet<LeaderboardEntry[]>(
         `/utbaby/leaderboard?session_id=${selectedSession}`,
       ),
-    enabled: Boolean(user && view === "utbaby"),
+    enabled: Boolean(user && user.level === "mandor" && view === "utbaby"),
     retry: false,
   });
   const notificationsQuery = useQuery({
@@ -3508,13 +3508,20 @@ export default function Home() {
               motivation={motivationMutation.data}
               loading={motivationMutation.isPending}
             />
+            {user?.level !== "mandor" ? (
+              <section className="pixel-card mt-7 bg-white p-6" data-testid="utbaby-mandor-only">
+                <p className="pixel-label">KHUSUS LEVEL MANDOR</p>
+                <h2 className="pixel-title mt-2 text-xl text-violet-950">UTBABY #1 tersedia di MANDOR</h2>
+                <p className="mt-3 text-sm leading-relaxed text-slate-600">Tryout ini memang ditempatkan khusus untuk siswa level MANDOR. Ganti level belajarmu ke MANDOR untuk membuka paket ujian.</p>
+              </section>
+            ) : (
             <div className="mt-7 grid gap-7 lg:grid-cols-[1fr_340px]">
               <section>
                 {sessionsQuery.isLoading && <div className="pixel-card bg-white p-4 text-sm font-bold text-violet-900">Memuat UTBABY #1...</div>}
                 {sessionsQuery.isError && <div className="pixel-card border-2 border-red-300 bg-white p-4 text-sm text-red-700">Data daftar UTBABY gagal dimuat. Coba muat ulang halaman.</div>}
                 {tryoutQuery.isError && <div className="pixel-card border-2 border-red-300 bg-white p-4 text-sm text-red-700">Paket soal UTBABY gagal dimuat. Detail: {String(tryoutQuery.error instanceof Error ? tryoutQuery.error.message : "Kesalahan server")}</div>}
                 <div className="grid gap-3 sm:grid-cols-2">
-                  {(sessionsQuery.data ?? []).filter((session) => session.id === "mls-utbk-full-2026-11-11").map((session) => (
+                  {(sessionsQuery.data ?? []).filter((session) => session.id === "mls-utbk-full-2026-11-11" && session.level === "mandor").map((session) => (
                     <button
                       type="button"
                       key={session.id}
@@ -3705,6 +3712,7 @@ export default function Home() {
                 </p>
               </aside>
             </div>
+            )}
           </div>
         </main>
       )}
