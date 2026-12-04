@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import {supabaseConfigured,supabaseRequest} from './supabase.ts';
+import {supabaseConfigured,supabaseRequest} from './supabase.js';
 export type StudentLevel='nguli'|'mandor'|'supervisor';
 export interface StoredStudent{id:string;name:string;email:string;level:StudentLevel;active:boolean;password_hash:string;used_access_codes:string[]}
 function hashPassword(password:string){const salt=crypto.randomBytes(16).toString('hex');const hash=crypto.scryptSync(password,salt,64).toString('hex');return `${salt}:${hash}`}
