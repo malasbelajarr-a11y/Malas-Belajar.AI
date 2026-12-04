@@ -3507,6 +3507,9 @@ export default function Home() {
             />
             <div className="mt-7 grid gap-7 lg:grid-cols-[1fr_340px]">
               <section>
+                {sessionsQuery.isLoading && <div className="pixel-card bg-white p-4 text-sm font-bold text-violet-900">Memuat UTBABY #1...</div>}
+                {sessionsQuery.isError && <div className="pixel-card border-2 border-red-300 bg-white p-4 text-sm text-red-700">Data daftar UTBABY gagal dimuat. Coba muat ulang halaman.</div>}
+                {tryoutQuery.isError && <div className="pixel-card border-2 border-red-300 bg-white p-4 text-sm text-red-700">Paket soal UTBABY gagal dimuat. Detail: {String(tryoutQuery.error instanceof Error ? tryoutQuery.error.message : "Kesalahan server")}</div>}
                 <div className="grid gap-3 sm:grid-cols-2">
                   {(sessionsQuery.data ?? []).filter((session) => session.id === "mls-utbk-full-2026-11-11").map((session) => (
                     <button
@@ -3539,6 +3542,14 @@ export default function Home() {
                     </button>
                   ))}
                 </div>
+                {!tryoutQuery.isLoading && !tryoutQuery.isError && !tryoutQuery.data && (
+                  <section className="pixel-card mt-6 bg-white p-6">
+                    <p className="pixel-label">UTBABY #1</p>
+                    <h2 className="pixel-title mt-2 text-xl text-violet-950">Paket ujian sedang disiapkan</h2>
+                    <p className="mt-2 text-sm text-slate-600">Data paket belum diterima dari server. Muat ulang halaman untuk mencoba lagi.</p>
+                    <Button className="mt-4 w-full" onClick={() => { sessionsQuery.refetch(); tryoutQuery.refetch(); }}>MUAT ULANG PAKET</Button>
+                  </section>
+                )}
                 {tryoutQuery.data && !examStarted && !tryoutResult && (
                   <section className="pixel-card mt-6 bg-white p-6">
                     <p className="pixel-label">SESI UJIAN</p>
