@@ -13,6 +13,11 @@ const LEGACY_MENTOR_CODES=new Set(["MENTOR-MLS","RODI2026","MALASBELAJAR","MLS20
 function validMentorCode(value:unknown){const code=String(value||"").trim().toUpperCase();return LEGACY_MENTOR_CODES.has(code)||crypto.createHash("sha256").update(code).digest("hex")===MENTOR_CODE_HASH;}
 function bodyOf(req:any){if(!req.body)return {};if(typeof req.body==="string"){try{return JSON.parse(req.body)}catch{return {}}}return req.body;}
 function normalizePath(req:any){const raw=String(req.url||"/").split("?")[0];if(raw==="/api"||raw.startsWith("/api/"))return raw.replace(/\/+$/,"" )||"/api";return `/api${raw.startsWith("/")?raw:`/${raw}`}`.replace(/\/+$/,"" )||"/api";}
+function decodeTryoutDescription(value:any){
+ if(value&&typeof value==="object"&&!Array.isArray(value))return value;
+ if(typeof value==="string"){try{return JSON.parse(value)}catch{return null}}
+ return null;
+}
 async function saveMentorResource(data:any){if(!supabaseConfigured())throw new Error("Penyimpanan Supabase belum aktif.");await supabaseRequest("wacawaci_resources",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(data)});}
 async function levelFromCode(code:string):Promise<Level|null>{const n=String(code||"").trim().toUpperCase();if(supabaseConfigured()){const rows=await supabaseRequest<any[]>(`access_codes?code=eq.${encodeURIComponent(n)}&select=level,used&limit=1`);const row=rows?.[0];const level=String(row?.level||"").toLowerCase();if(row&&!Boolean(row.used)&&(level==="nguli"||level==="mandor"||level==="supervisor"))return level;return null;}const saved=generatedCodes.get(n);if(saved&&!saved.used)return saved.level;if(/^MLS-NGU-\d{4}$/.test(n))return"nguli";if(/^MLS-MAN-\d{4}$/.test(n))return"mandor";if(/^MLS-SPV-\d{4}$/.test(n))return"supervisor";return null;}
 function setCookie(res:any,student:any){const token=encodeURIComponent(JSON.stringify(publicStudent(student)));res.setHeader("Set-Cookie",`mls_session=${token}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax; Secure`);}
@@ -151,8 +156,8 @@ if(path==="/api/utbaby/sessions"&&req.method==="POST"){const t=await buildMentor
   if(!supabaseConfigured())return res.status(503).json({detail:"Database UTBABY belum terhubung."});
   const rows=await supabaseRequest<any[]>(`wacawaci_resources?kind=eq.mentor_tryout&level=eq.mandor&id=eq.${encodeURIComponent(id)}&select=id,title,description,level&limit=1`);
   if(!rows.length)return res.status(404).json({detail:"Paket UTBABY #1 tidak ditemukan pada level MANDOR."});
-  const data=JSON.parse(String(rows[0].description||"{}"));
-  if(!Array.isArray(data.questions)||data.questions.length!==160)return res.status(422).json({detail:"Bank soal UTBABY #1 tidak lengkap. Paket harus berisi 160 soal."});
+  const data=decodeTryoutDescription(rows[0].description);
+  if(!data||!Array.isArray(data.questions)||data.questions.length!==160)return res.status(422).json({detail:"Bank soal UTBABY #1 tidak lengkap. Paket harus berisi 160 soal."});
   return res.status(200).json({id:String(data.id||rows[0].id),title:String(data.title||rows[0].title||"UTBABY #1"),description:String(data.description||""),duration_minutes:Number(data.duration_minutes||195),question_count:160,status:String(data.status||"active"),max_score:Number(data.max_score||800),level:"mandor",questions:data.questions});
  }
  if(path==="/api/utbaby/leaderboard"&&req.method==="GET"){
@@ -166,7 +171,7 @@ if(path==="/api/utbaby/sessions"&&req.method==="POST"){const t=await buildMentor
   const parts=path.split("/"),id=parts[4];let t:any=mentorTryouts.find(x=>x.id===id)||null;
   if(supabaseConfigured()){
    const rows=await supabaseRequest<any[]>(`wacawaci_resources?kind=eq.mentor_tryout&level=eq.mandor&id=eq.${encodeURIComponent(String(id||""))}&select=*&limit=1`);
-   if(rows[0]){try{t=JSON.parse(String(rows[0].description||"{}"))}catch{}}
+   if(rows[0]){t=decodeTryoutDescription(rows[0].description)}
   }
   if(!t||!Array.isArray(t.questions)||t.questions.length!==160||t.level!=="mandor")return res.status(404).json({detail:"Try out UTBABY #1 level MANDOR tidak ditemukan atau tidak lengkap."});
   const body=bodyOf(req),answers=body.answers||{},total=t.questions.length;
