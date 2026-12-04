@@ -2180,7 +2180,11 @@ export default function Home() {
   const [rodiSubmitted, setRodiSubmitted] = useState(false);
   const [resourceKind, setResourceKind] = useState("module");
   const [resourceSubtest, setResourceSubtest] = useState("pu");
-  const [selectedSession, setSelectedSession] = useState("utbaby-demo-2026");
+  const [selectedSession, setSelectedSession] = useState("mls-utbk-full-2026-11-11");
+  const [activeQuestionIndex, setActiveQuestionIndex] = useState(0);
+  const [flaggedQuestions, setFlaggedQuestions] = useState<Record<string, boolean>>({});
+  const [examStarted, setExamStarted] = useState(false);
+  const [remainingSeconds, setRemainingSeconds] = useState(195 * 60);
   const [tryoutAnswers, setTryoutAnswers] = useState<Record<string, number>>(
     {},
   );
@@ -2506,6 +2510,29 @@ export default function Home() {
     return matchesSubtest && matchesKind && matchesLevel;
   });
   const activeLive = liveQuery.data?.[0];
+  useEffect(() => {
+    if (!tryoutQuery.data) return;
+    setRemainingSeconds((tryoutQuery.data.duration_minutes || 195) * 60);
+    setActiveQuestionIndex(0);
+    setFlaggedQuestions({});
+    setExamStarted(false);
+  }, [tryoutQuery.data?.id]);
+
+  useEffect(() => {
+    if (!examStarted || tryoutResult || submitTryoutMutation.isPending) return;
+    const interval = window.setInterval(() => {
+      setRemainingSeconds((seconds) => {
+        if (seconds <= 1) {
+          window.clearInterval(interval);
+          submitTryoutMutation.mutate();
+          return 0;
+        }
+        return seconds - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [examStarted, tryoutResult, submitTryoutMutation.isPending]);
+
   useEffect(() => {
     if (!reviewOpen || !tryoutResult || !tryoutQuery.data) return;
     const host = document.createElement("div");
@@ -3471,7 +3498,7 @@ export default function Home() {
             <LockerTitle
               color="bg-violet-300"
               title="UTBABY"
-              subtitle="Try out 7 subtes · IRT-like · skor maksimal 1000"
+              subtitle="UTBABY #1 · Simulasi UTBK 7 subtes · 160 soal · 195 menit"
             />
             <MascotMessage
               mascot={mascot}
@@ -3512,57 +3539,99 @@ export default function Home() {
                     </button>
                   ))}
                 </div>
-                {tryoutQuery.data && (
-                  <div className="mt-6 space-y-4">
-                    {tryoutQuery.data.questions.map((question) => (
-                      <Card
-                        key={question.id}
-                        className="pixel-card border-0 bg-white"
-                        data-testid={`tryout-question-${question.id}`}
-                      >
-                        <CardHeader>
-                          <Badge className="w-fit">
-                            {question.chapter_label}
-                          </Badge>
-                          <CardTitle className="text-base leading-relaxed text-violet-950">
-                            {question.number}. {question.prompt}
-                          </CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-2">
-                          {question.options.map((option, index) => (
-                            <label
-                              key={option}
-                              className={`flex cursor-pointer items-center gap-3 rounded-lg border-2 p-3 text-sm font-semibold ${tryoutAnswers[question.id] === index ? "border-violet-700 bg-violet-100" : "border-violet-100"}`}
-                              data-testid={`tryout-option-${question.id}-${index}`}
-                            >
-                              <input
-                                type="radio"
-                                name={question.id}
-                                checked={tryoutAnswers[question.id] === index}
-                                onChange={() =>
-                                  setTryoutAnswers((current) => ({
-                                    ...current,
-                                    [question.id]: index,
-                                  }))
-                                }
-                              />
-                              {String.fromCharCode(65 + index)}. {option}
-                            </label>
-                          ))}
-                        </CardContent>
-                      </Card>
-                    ))}
-                  </div>
+                {tryoutQuery.data && !examStarted && !tryoutResult && (
+                  <section className="pixel-card mt-6 bg-white p-6">
+                    <p className="pixel-label">SESI UJIAN</p>
+                    <h2 className="pixel-title mt-2 text-2xl text-violet-950">{tryoutQuery.data.title}</h2>
+                    <p className="mt-3 text-sm leading-relaxed text-slate-600">160 soal · 7 subtes · 195 menit. Jawaban dapat diubah selama ujian berlangsung. Gunakan tombol ragu-ragu untuk menandai soal yang ingin diperiksa kembali.</p>
+                    <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      {[
+                        ["PU", "30 soal"], ["PPU", "20 soal"], ["PBM", "20 soal"], ["PK", "20 soal"],
+                        ["Literasi Indonesia", "30 soal"], ["Literasi Inggris", "20 soal"],
+                        ["Penalaran Matematika", "20 soal"], ["Waktu", "195 menit"],
+                      ].map(([label, value]) => (
+                        <div key={label} className="rounded-xl border-2 border-violet-100 bg-violet-50 p-3">
+                          <p className="text-xs font-black text-violet-950">{label}</p>
+                          <p className="mt-1 text-[11px] text-slate-600">{value}</p>
+                        </div>
+                      ))}
+                    </div>
+                    <Button className="mt-6 w-full bg-violet-800 py-6 text-base font-black text-white hover:bg-violet-900" onClick={() => setExamStarted(true)} data-testid="start-utbaby-exam">MULAI UJIAN</Button>
+                  </section>
                 )}
-                {tryoutQuery.data && !tryoutResult && (
-                  <PixelButton
-                    onClick={() => submitTryoutMutation.mutate()}
-                    className="mt-6 w-full bg-pink-300 px-6 py-4 text-violet-950"
-                    data-testid="submit-tryout-button"
-                  >
-                    KUMPULKAN & HITUNG IRT
-                  </PixelButton>
-                )}
+                {tryoutQuery.data && examStarted && !tryoutResult && (() => {
+                  const questions = tryoutQuery.data.questions;
+                  const question = questions[activeQuestionIndex];
+                  if (!question) return null;
+                  const answeredCount = Object.keys(tryoutAnswers).length;
+                  const flaggedCount = Object.values(flaggedQuestions).filter(Boolean).length;
+                  const minutes = Math.floor(remainingSeconds / 60);
+                  const seconds = remainingSeconds % 60;
+                  const chapterNames: Record<string, string> = {
+                    pu: "Penalaran Umum", ppu: "Pengetahuan dan Pemahaman Umum",
+                    pbm: "Pemahaman Bacaan dan Menulis", pk: "Pengetahuan Kuantitatif",
+                    lit_indo: "Literasi Bahasa Indonesia", lit_inggris: "Literasi Bahasa Inggris",
+                    pm: "Penalaran Matematika",
+                  };
+                  return (
+                    <section className="mt-6 space-y-4" data-testid="utbaby-exam-interface">
+                      <div className="sticky top-2 z-20 rounded-xl border-2 border-violet-950 bg-white p-4 shadow-lg">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <p className="pixel-label">UTBABY #1 · SEDANG BERLANGSUNG</p>
+                            <p className="mt-1 text-xs font-bold text-slate-600">Terjawab {answeredCount}/{questions.length} · Ragu-ragu {flaggedCount}</p>
+                          </div>
+                          <div className={remainingSeconds <= 300 ? "rounded-lg bg-red-100 px-4 py-2 font-mono text-xl font-black text-red-700" : "rounded-lg bg-violet-100 px-4 py-2 font-mono text-xl font-black text-violet-950"} data-testid="utbaby-countdown">{String(minutes).padStart(2, "0")}:{String(seconds).padStart(2, "0")}</div>
+                        </div>
+                        <div className="mt-3 h-2 overflow-hidden rounded-full bg-violet-100"><div className="h-full rounded-full bg-violet-700" style={{ width: (answeredCount / questions.length * 100) + "%" }} /></div>
+                      </div>
+                      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
+                        <Card className="pixel-card border-0 bg-white">
+                          <CardHeader>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <Badge>{chapterNames[question.chapter] || question.chapter_label}</Badge>
+                              <span className="font-mono text-xs font-black text-violet-700">SOAL {activeQuestionIndex + 1} / {questions.length}</span>
+                            </div>
+                            <CardTitle className="pt-3 text-base leading-relaxed text-violet-950">{question.prompt}</CardTitle>
+                          </CardHeader>
+                          <CardContent className="space-y-3">
+                            {question.material && <div className="rounded-xl bg-violet-50 p-4 text-sm leading-relaxed text-slate-700">{question.material}</div>}
+                            {question.options.map((option, index) => (
+                              <label key={question.id + "-" + index}
+                                className={tryoutAnswers[question.id] === index ? "flex cursor-pointer items-start gap-3 rounded-xl border-2 border-violet-700 bg-violet-100 p-4 text-sm font-semibold" : "flex cursor-pointer items-start gap-3 rounded-xl border-2 border-violet-100 bg-white p-4 text-sm font-semibold hover:border-violet-300"}
+                                data-testid={"tryout-option-" + question.id + "-" + index}>
+                                <input type="radio" name={question.id} className="mt-1" checked={tryoutAnswers[question.id] === index} onChange={() => setTryoutAnswers((current) => ({ ...current, [question.id]: index }))} />
+                                <span><strong>{String.fromCharCode(65 + index)}.</strong> {option}</span>
+                              </label>
+                            ))}
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-violet-100 pt-4">
+                              <Button variant="outline" onClick={() => setFlaggedQuestions((current) => ({ ...current, [question.id]: !current[question.id] }))} className={flaggedQuestions[question.id] ? "border-amber-500 bg-amber-100 text-amber-900" : ""}>{flaggedQuestions[question.id] ? "★ Ditandai ragu-ragu" : "☆ Ragu-ragu"}</Button>
+                              <div className="flex gap-2">
+                                <Button variant="outline" disabled={activeQuestionIndex === 0} onClick={() => setActiveQuestionIndex((index) => Math.max(0, index - 1))}>Sebelumnya</Button>
+                                <Button disabled={activeQuestionIndex === questions.length - 1} onClick={() => setActiveQuestionIndex((index) => Math.min(questions.length - 1, index + 1))}>Berikutnya</Button>
+                              </div>
+                            </div>
+                          </CardContent>
+                        </Card>
+                        <aside className="pixel-card h-fit bg-white p-4">
+                          <p className="pixel-label">NAVIGASI SOAL</p>
+                          <div className="mt-3 grid grid-cols-5 gap-2">
+                            {questions.map((item, index) => (
+                              <button key={item.id} type="button" onClick={() => setActiveQuestionIndex(index)}
+                                className={index === activeQuestionIndex ? "min-h-10 rounded-lg border-2 border-violet-950 bg-violet-800 text-xs font-black text-white" : flaggedQuestions[item.id] ? "min-h-10 rounded-lg border-2 border-amber-400 bg-amber-100 text-xs font-black text-amber-950" : tryoutAnswers[item.id] !== undefined ? "min-h-10 rounded-lg border-2 border-emerald-400 bg-emerald-100 text-xs font-black text-emerald-950" : "min-h-10 rounded-lg border-2 border-violet-100 bg-white text-xs font-black text-violet-900"}
+                                aria-label={"Buka soal " + (index + 1)}>{index + 1}</button>
+                            ))}
+                          </div>
+                          <div className="mt-4 space-y-2 text-[10px] font-bold text-slate-600"><p>🟣 Soal aktif</p><p>🟢 Sudah dijawab</p><p>🟡 Ragu-ragu</p><p>⚪ Belum dijawab</p></div>
+                          <Button className="mt-5 w-full bg-pink-400 font-black text-violet-950 hover:bg-pink-500" onClick={() => {
+                            const unanswered = questions.filter((item) => tryoutAnswers[item.id] === undefined).length;
+                            if (window.confirm("Masih ada " + unanswered + " soal belum dijawab. Yakin ingin mengakhiri ujian?")) submitTryoutMutation.mutate();
+                          }} disabled={submitTryoutMutation.isPending} data-testid="submit-tryout-button">{submitTryoutMutation.isPending ? "MENGHITUNG..." : "SELESAI UJIAN"}</Button>
+                        </aside>
+                      </div>
+                    </section>
+                  );
+                })()}
                 {tryoutResult && (
                   <div
                     className="pixel-card mt-6 bg-yellow-300 p-6 text-center"
