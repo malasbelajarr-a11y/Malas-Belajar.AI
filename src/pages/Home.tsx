@@ -2132,7 +2132,6 @@ export default function Home() {
   const [showAllQuestions, setShowAllQuestions] = useState(false);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [solutions, setSolutions] = useState<Record<string, boolean>>({});
-  const [rodiSubmitted, setRodiSubmitted] = useState(false);
   const [resourceKind, setResourceKind] = useState("module");
   const [resourceSubtest, setResourceSubtest] = useState("pu");
   const [selectedSession, setSelectedSession] = useState("utbaby-demo-2026");
@@ -2448,18 +2447,6 @@ export default function Home() {
   const displayedQuestions = showAllQuestions
     ? activeQuestions
     : activeQuestions.slice(0, 6);
-  const rodiCorrectCount = displayedQuestions.filter((question) => {
-    const selected = answers[question.id];
-    if (selected === undefined || selected === "") return false;
-    const selectedIndex = Number(selected);
-    if (Array.isArray(question.options) && Number.isInteger(selectedIndex) && selectedIndex >= 0 && selectedIndex < question.options.length) {
-      return selectedIndex === (question.correct_option ?? -1);
-    }
-    return normalize(selected) === normalize(question.answer);
-  }).length;
-  const rodiScore = displayedQuestions.length
-    ? Math.round((rodiCorrectCount / displayedQuestions.length) * 100)
-    : 0;
   const filteredResources = (resourcesQuery.data ?? []).filter((item) => {
     const matchesSubtest = !item.subtest || item.subtest === resourceSubtest;
     const matchesKind =
@@ -2989,7 +2976,7 @@ export default function Home() {
                 <div className="flex gap-2">
                   <select
                     value={activeChapter}
-                    onChange={(event) => { setActiveChapter(event.target.value); setActiveSubbab(""); setAnswers({}); setSolutions({}); setRodiSubmitted(false); }}
+                    onChange={(event) => { setActiveChapter(event.target.value); setActiveSubbab(""); }}
                     className="form-select"
                     data-testid="rodi-chapter-select"
                   >
@@ -3027,53 +3014,12 @@ export default function Home() {
                               ? ["Ide Pokok & Isi Teks","Inferensi","Sikap Penulis","Makna Konteks","Evaluasi Argumen"]
                               : ["Pemodelan","Aritmetika","Aljabar","Data & Statistika","Peluang","Optimasi"]
                   ).map((subbab) => (
-                    <button key={subbab} type="button" onClick={() => { setActiveSubbab(subbab); setAnswers({}); setSolutions({}); setRodiSubmitted(false); }}
+                    <button key={subbab} type="button" onClick={() => setActiveSubbab(subbab)}
                       className={"rounded-lg border-2 border-violet-950 px-3 py-2 text-xs font-black " + (activeSubbab === subbab ? "bg-pink-300" : "bg-violet-50")}>
                       {subbab}
                     </button>
                   ))}
                 </div>
-              </div>
-              <div className="mt-5 rounded-2xl border-4 border-violet-950 bg-white p-4 shadow-[4px_4px_0_#2e1065]">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="pixel-label">MODE KUIS RODI</p>
-                    <p className="text-xs font-semibold text-slate-600">{displayedQuestions.length} soal ditampilkan · pilih jawaban lalu kumpulkan.</p>
-                  </div>
-                  {rodiSubmitted ? (
-                    <div className="rounded-xl border-2 border-violet-950 bg-yellow-300 px-4 py-2 text-center">
-                      <p className="pixel-label">NILAI KAMU</p>
-                      <p className="pixel-title text-2xl text-violet-950">{rodiScore}/100</p>
-                      <p className="text-xs font-black text-violet-900">{rodiCorrectCount} benar dari {displayedQuestions.length} soal</p>
-                    </div>
-                  ) : (
-                    <Button
-                      onClick={() => {
-                        setRodiSubmitted(true);
-                        toast.success("Jawaban RODI berhasil dikumpulkan!");
-                      }}
-                      disabled={!displayedQuestions.length || !displayedQuestions.some((question) => answers[question.id] !== undefined && answers[question.id] !== "")}
-                      className="bg-yellow-300 font-black text-violet-950 hover:bg-yellow-400"
-                      data-testid="submit-rodi-quiz-button"
-                    >
-                      KUMPULKAN JAWABAN
-                    </Button>
-                  )}
-                  {rodiSubmitted && (
-                    <Button
-                      variant="outline"
-                      onClick={() => { setAnswers({}); setSolutions({}); setRodiSubmitted(false); }}
-                      data-testid="retry-rodi-quiz-button"
-                    >
-                      ULANGI KUIS
-                    </Button>
-                  )}
-                </div>
-                {rodiSubmitted && (
-                  <p className="mt-3 rounded-lg bg-violet-50 p-3 text-xs font-bold text-violet-900">
-                    {rodiScore >= 80 ? "Mantap! Pertahankan hasil belajarmu." : rodiScore >= 60 ? "Bagus, tinggal perkuat beberapa konsep lagi." : "Jangan khawatir, pelajari pembahasannya lalu coba lagi."}
-                  </p>
-                )}
               </div>
               <div className="mt-5 grid gap-4 lg:grid-cols-2">
                 {displayedQuestions.map((question) => (
@@ -3108,60 +3054,60 @@ export default function Home() {
                           CETAK RODI · BUKA GOOGLE DRIVE
                         </a>
                       )}
-                      {Array.isArray(question.options) && question.options.length > 0 ? (
-                        <div className="mt-3 grid gap-2">
-                          {question.options.map((option, optionIndex) => {
-                            const selected = answers[question.id] === String(optionIndex);
-                            const isCorrectOption = optionIndex === (question.correct_option ?? -1);
-                            const showResult = rodiSubmitted;
-                            return (
-                              <button
-                                key={`${question.id}-option-${optionIndex}`}
-                                type="button"
-                                disabled={rodiSubmitted}
-                                onClick={() => setAnswers((current) => ({ ...current, [question.id]: String(optionIndex) }))}
-                                className={`rounded-xl border-2 p-3 text-left text-sm font-semibold transition ${showResult && isCorrectOption ? "border-emerald-600 bg-emerald-100 text-emerald-950" : showResult && selected && !isCorrectOption ? "border-rose-600 bg-rose-100 text-rose-950" : selected ? "border-violet-950 bg-yellow-200 text-violet-950" : "border-violet-200 bg-white text-violet-950 hover:border-violet-500"}`}
-                                data-testid={`question-option-${question.id}-${optionIndex}`}
-                              >
-                                <span className="mr-2 font-black">{String.fromCharCode(65 + optionIndex)}.</span>
-                                {option}
-                                {showResult && isCorrectOption && <span className="ml-2 font-black">✓ BENAR</span>}
-                                {showResult && selected && !isCorrectOption && <span className="ml-2 font-black">✕ SALAH</span>}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      ) : (
+                      <div className="flex gap-2">
                         <Input
                           value={answers[question.id] ?? ""}
-                          disabled={rodiSubmitted}
-                          onChange={(event) => setAnswers((current) => ({ ...current, [question.id]: event.target.value }))}
+                          onChange={(event) =>
+                            setAnswers((current) => ({
+                              ...current,
+                              [question.id]: event.target.value,
+                            }))
+                          }
                           placeholder="Jawabanmu"
                           data-testid={`question-input-${question.id}`}
                         />
-                      )}
-                      {rodiSubmitted && (
-                        <div className={`mt-3 rounded-xl border-2 p-3 text-sm font-bold ${(Array.isArray(question.options) && Number(answers[question.id]) === question.correct_option) || normalize(answers[question.id] ?? "") === normalize(question.answer) ? "border-emerald-500 bg-emerald-50 text-emerald-900" : "border-rose-500 bg-rose-50 text-rose-900"}`}>
-                          {(Array.isArray(question.options) && Number(answers[question.id]) === question.correct_option) || normalize(answers[question.id] ?? "") === normalize(question.answer) ? "✓ BENAR" : "✕ SALAH"}
-                          <p className="mt-1 text-xs font-semibold">Jawaban benar: {question.answer}</p>
-                          {question.steps.map((step, index) => <p key={`${question.id}-step-${index}`} className="mt-2 text-xs font-medium leading-relaxed">{index + 1}. {step}</p>)}
-                          {question.trap_tip && <p className="mt-2 rounded-lg bg-white/80 p-2 text-xs">Tips: {question.trap_tip}</p>}
-                        </div>
-                      )}
-                      {!rodiSubmitted && (
-                        <button
-                          type="button"
-                          onClick={() => setSolutions((current) => ({ ...current, [question.id]: !current[question.id] }))}
-                          className="mt-3 text-xs font-black text-violet-700 underline"
-                          data-testid={`toggle-solution-btn-${question.id}`}
+                        <Button
+                          onClick={() => {
+                            const correct =
+                              normalize(answers[question.id] ?? "") ===
+                              normalize(question.answer);
+                            toast[correct ? "success" : "error"](
+                              correct ? "Tepat!" : "Coba cek pembahasannya.",
+                            );
+                          }}
+                          data-testid={`question-check-btn-${question.id}`}
                         >
-                          {solutions[question.id] ? "Tutup pembahasan" : "Lihat pembahasan"}
-                        </button>
-                      )}
-                      {!rodiSubmitted && solutions[question.id] && (
-                        <div className="mt-3 rounded-lg bg-yellow-100 p-3 text-xs leading-relaxed text-violet-950" data-testid={`solution-panel-${question.id}`}>
-                          <p className="font-black">Jawaban: {question.answer}</p>
-                          {question.steps.map((step) => <p key={step} className="mt-1">• {step}</p>)}
+                          <Check className="h-4 w-4" />
+                        </Button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSolutions((current) => ({
+                            ...current,
+                            [question.id]: !current[question.id],
+                          }))
+                        }
+                        className="mt-3 text-xs font-black text-violet-700 underline"
+                        data-testid={`toggle-solution-btn-${question.id}`}
+                      >
+                        {solutions[question.id]
+                          ? "Tutup pembahasan"
+                          : "Lihat pembahasan"}
+                      </button>
+                      {solutions[question.id] && (
+                        <div
+                          className="mt-3 rounded-lg bg-yellow-100 p-3 text-xs leading-relaxed text-violet-950"
+                          data-testid={`solution-panel-${question.id}`}
+                        >
+                          <p className="font-black">
+                            Jawaban: {question.answer}
+                          </p>
+                          {question.steps.map((step) => (
+                            <p key={step} className="mt-1">
+                              • {step}
+                            </p>
+                          ))}
                         </div>
                       )}
                     </CardContent>
