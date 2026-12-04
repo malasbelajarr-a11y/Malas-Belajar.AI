@@ -641,12 +641,6 @@ function StudentAccountGateway({
     onError: () => toast.error("Gagal masuk mode demo."),
   });
 
-  const sampleCodes = [
-    { code: "MLS-NGU-2026", level: "nguli" as Level, label: "Kuli (Gratis)" },
-    { code: "MLS-MAN-2026", level: "mandor" as Level, label: "Mandor (Drill)" },
-    { code: "MLS-SPV-2026", level: "supervisor" as Level, label: "Supervisor (VIP)" },
-  ];
-
   return (
     <section
       id="student-account-gateway"
@@ -1618,7 +1612,7 @@ function AuthPortal({ onMentor }: { onMentor: () => void }) {
                 <div>
                   <div className="flex items-center justify-between">
                     <label className="pixel-label" htmlFor="access-code">
-                      Kode Unik Siswa (Opsional)
+                      Kode Unik Siswa (Wajib)
                     </label>
                     <span className="text-[10px] font-bold text-violet-600">
                       Auto-Deteksi Level
@@ -1627,48 +1621,18 @@ function AuthPortal({ onMentor }: { onMentor: () => void }) {
                   <Input
                     id="access-code"
                     value={accessCode}
-                    onChange={(event) =>
-                      setAccessCode(event.target.value.toUpperCase())
-                    }
-                    placeholder="MLS-NGU-2026 atau kosongkan"
+                    onChange={(event) => {
+                      const value = event.target.value.toUpperCase().replace(/\s+/g, "");
+                      setAccessCode(value);
+                      if (/^MLS-MAN-\d{4}$/.test(value)) setSelectedLevel("mandor");
+                      else if (/^MLS-NGU-\d{4}$/.test(value)) setSelectedLevel("nguli");
+                      else if (/^MLS-SPV-\d{4}$/.test(value)) setSelectedLevel("supervisor");
+                    }}
+                    placeholder="Masukkan kode aktif dari mentor"
                     className="font-mono text-sm tracking-wider uppercase"
                     data-testid="student-access-code-input"
                   />
-                  <div className="mt-2 flex flex-wrap gap-1 text-[11px]">
-                    <span className="text-slate-500 font-semibold py-0.5">
-                      Pilihan Kode Contoh:
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAccessCode("MLS-NGU-2026");
-                        setSelectedLevel("nguli");
-                      }}
-                      className="rounded border border-violet-950 bg-yellow-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-violet-900 hover:bg-yellow-200"
-                    >
-                      MLS-NGU-2026 (Nguli)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAccessCode("MLS-MAN-2026");
-                        setSelectedLevel("mandor");
-                      }}
-                      className="rounded border border-violet-950 bg-cyan-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-violet-900 hover:bg-cyan-200"
-                    >
-                      MLS-MAN-2026 (Mandor)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAccessCode("MLS-SPV-2026");
-                        setSelectedLevel("supervisor");
-                      }}
-                      className="rounded border border-violet-950 bg-pink-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-violet-900 hover:bg-pink-200"
-                    >
-                      MLS-SPV-2026 (Supervisor)
-                    </button>
-                  </div>
+                  <p className="mt-2 text-[11px] text-slate-500">Kode akses diterbitkan mentor dan menentukan level awal akun.</p>
                 </div>
               )}
 
