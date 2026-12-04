@@ -118,6 +118,13 @@ async function content(req:any,res:any,path:string){
 if(path==="/api/utbaby/sessions"&&req.method==="POST"){const t=await buildMentorTryout(bodyOf(req));if(!t.questions.length)return res.status(400).json({detail:"Bank soal belum berisi soal untuk level ini."});mentorTryouts.unshift(t);if(supabaseConfigured())await saveMentorResource({id:t.id,kind:"mentor_tryout",title:t.title,description:JSON.stringify(t),url:"",is_public:true,created_by:"mentor",level:t.level});return res.status(201).json(t)}
  if(path==="/api/utbaby/sessions"&&req.method==="GET"){if(supabaseConfigured()){const rows=await supabaseRequest<any[]>("wacawaci_resources?kind=eq.mentor_tryout&select=*&order=created_at.desc");const decoded=rows.map((r:any)=>{try{return JSON.parse(String(r.description||"{}"))}catch{return null}}).filter(Boolean);return res.status(200).json(decoded.map(({questions,...x}:any)=>x));}return res.status(200).json(mentorTryouts.map(({questions,...x})=>x))}
  if(path.startsWith("/api/utbaby/sessions/")&&req.method==="GET"){const id=path.split("/").pop();let t:any=mentorTryouts.find(x=>x.id===id)||null;if(supabaseConfigured()){const rows=await supabaseRequest<any[]>(`wacawaci_resources?kind=eq.mentor_tryout&id=eq.${encodeURIComponent(String(id||""))}&select=*&limit=1`);if(rows[0]){try{t=JSON.parse(String(rows[0].description||"{}"))}catch{}}}if(!t)return res.status(404).json({detail:"Belum ada tryout mentor."});return res.status(200).json(t)}
+ if(path==="/api/utbaby/leaderboard"&&req.method==="GET"){
+  if(!supabaseConfigured())return res.status(200).json([]);
+  const sessionId=String(req.query?.session_id||"");
+  if(!sessionId)return res.status(400).json({detail:"session_id wajib diisi."});
+  const rows=await supabaseRequest<any[]>(`utbaby_attempts?session_id=eq.${encodeURIComponent(sessionId)}&select=participant,score,correct,total,created_at&order=score.desc,created_at.asc&limit=50`);
+  return res.status(200).json(rows.map((row:any,index:number)=>({rank:index+1,participant:row.participant,score:row.score,correct:row.correct,total:row.total})));
+ }
  if(path.startsWith("/api/utbaby/sessions/")&&path.endsWith("/submit")&&req.method==="POST"){
   const parts=path.split("/"),id=parts[4];let t:any=mentorTryouts.find(x=>x.id===id)||null;
   if(supabaseConfigured()){
@@ -147,9 +154,17 @@ if(path==="/api/utbaby/sessions"&&req.method==="POST"){const t=await buildMentor
    if(Math.abs(step)<0.00001)break;
   }
   const score=Math.max(200,Math.min(800,Math.round(500+100*theta)));
+  const participant=String(body.participant||"Siswa Malas Belajar").slice(0,80);
+  let rank=0;
+  if(supabaseConfigured()){
+   const saved=await supabaseRequest<any[]>("utbaby_attempts",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify([{session_id:t.id,participant,score,correct,total,theta_estimate:Number(theta.toFixed(3))}])});
+   const board=await supabaseRequest<any[]>(`utbaby_attempts?session_id=eq.${encodeURIComponent(t.id)}&select=id,score,created_at&order=score.desc,created_at.asc`);
+   const ownIndex=board.findIndex((row:any)=>row.id===saved?.[0]?.id);
+   rank=ownIndex>=0?ownIndex+1:0;
+  }
   return res.status(200).json({
-   session_id:t.id,participant:body.participant||"Siswa Malas Belajar",score,correct,total,
-   percentile:0,rank:0,theta_estimate:Number(theta.toFixed(3)),
+   session_id:t.id,participant,score,correct,total,
+   percentile:0,rank,theta_estimate:Number(theta.toFixed(3)),
    irt_note:"Estimasi kemampuan memakai model 2PL-MAP dengan parameter butir sementara (a dan b belum dikalibrasi dari respons peserta). Skor ini simulasi MalBel, bukan skor resmi atau prediksi SNPMB."
   });
  }
