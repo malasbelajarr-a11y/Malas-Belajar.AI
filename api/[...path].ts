@@ -146,19 +146,23 @@ async function content(req:any,res:any,path:string){
 if(path==="/api/utbaby/sessions"&&req.method==="POST"){const t=await buildMentorTryout(bodyOf(req));if(!t.questions.length)return res.status(400).json({detail:"Bank soal belum berisi soal untuk level ini."});mentorTryouts.unshift(t);if(supabaseConfigured())await saveMentorResource({id:t.id,kind:"mentor_tryout",title:t.title,description:JSON.stringify(t),url:"",is_public:true,created_by:"mentor",level:t.level});return res.status(201).json(t)}
  if(path==="/api/utbaby/sessions"&&req.method==="GET"){
   if(!supabaseConfigured())return res.status(503).json({detail:"Database UTBABY belum terhubung."});
-  const rows=await supabaseRequest<any[]>("wacawaci_resources?kind=eq.mentor_tryout&level=eq.mandor&id=eq.mls-utbk-full-2026-11-11&select=id,title,level&limit=1");
-  const sessions=rows.map((row:any)=>({id:String(row.id),title:String(row.title||"UTBABY #1"),description:"Simulasi UTBK 7 subtes",duration_minutes:195,question_count:160,status:"active",max_score:800,level:"mandor"}));
+  const rows=await supabaseRequest<any[]>("wacawaci_resources?kind=eq.mentor_tryout&select=id,title,description,level&order=created_at.desc");
+  const sessions=rows.filter((row:any)=>{
+   const data=decodeTryoutDescription(row.description);
+   return String(row.id)==="mls-utbk-full-2026-11-11"&&String(row.level||data?.level||"").toLowerCase()==="mandor"&&Array.isArray(data?.questions)&&data.questions.length===160;
+  }).map((row:any)=>({id:String(row.id),title:String(row.title||"UTBABY #1"),description:"Simulasi UTBK 7 subtes",duration_minutes:195,question_count:160,status:"active",max_score:800,level:"mandor"}));
   return res.status(200).json(sessions);
  }
  if(path.startsWith("/api/utbaby/sessions/")&&req.method==="GET"){
   const id=String(path.split("/").pop()||"");
   if(id!=="mls-utbk-full-2026-11-11")return res.status(404).json({detail:"Paket UTBABY tidak ditemukan."});
   if(!supabaseConfigured())return res.status(503).json({detail:"Database UTBABY belum terhubung."});
-  const rows=await supabaseRequest<any[]>(`wacawaci_resources?kind=eq.mentor_tryout&level=eq.mandor&id=eq.${encodeURIComponent(id)}&select=id,title,description,level&limit=1`);
-  if(!rows.length)return res.status(404).json({detail:"Paket UTBABY #1 tidak ditemukan pada level MANDOR."});
-  const data=decodeTryoutDescription(rows[0].description);
-  if(!data||!Array.isArray(data.questions)||data.questions.length!==160)return res.status(422).json({detail:"Bank soal UTBABY #1 tidak lengkap. Paket harus berisi 160 soal."});
-  return res.status(200).json({id:String(data.id||rows[0].id),title:String(data.title||rows[0].title||"UTBABY #1"),description:String(data.description||""),duration_minutes:Number(data.duration_minutes||195),question_count:160,status:String(data.status||"active"),max_score:Number(data.max_score||800),level:"mandor",questions:data.questions});
+  const rows=await supabaseRequest<any[]>(`wacawaci_resources?kind=eq.mentor_tryout&select=id,title,description,level&order=created_at.desc`);
+  const row=rows.find((item:any)=>String(item.id)===id);
+  if(!row)return res.status(404).json({detail:"Paket UTBABY #1 tidak ditemukan di database."});
+  const data=decodeTryoutDescription(row.description);
+  if(!data||String(row.level||data.level||"").toLowerCase()!=="mandor"||!Array.isArray(data.questions)||data.questions.length!==160)return res.status(422).json({detail:"Paket UTBABY #1 tidak valid untuk level MANDOR atau bank soal tidak lengkap."});
+  return res.status(200).json({id:String(data.id||row.id),title:String(data.title||row.title||"UTBABY #1"),description:String(data.description||""),duration_minutes:Number(data.duration_minutes||195),question_count:160,status:String(data.status||"active"),max_score:Number(data.max_score||800),level:"mandor",questions:data.questions});
  }
  if(path==="/api/utbaby/leaderboard"&&req.method==="GET"){
   if(!supabaseConfigured())return res.status(200).json([]);
@@ -170,8 +174,9 @@ if(path==="/api/utbaby/sessions"&&req.method==="POST"){const t=await buildMentor
  if(path.startsWith("/api/utbaby/sessions/")&&path.endsWith("/submit")&&req.method==="POST"){
   const parts=path.split("/"),id=parts[4];let t:any=mentorTryouts.find(x=>x.id===id)||null;
   if(supabaseConfigured()){
-   const rows=await supabaseRequest<any[]>(`wacawaci_resources?kind=eq.mentor_tryout&level=eq.mandor&id=eq.${encodeURIComponent(String(id||""))}&select=*&limit=1`);
-   if(rows[0]){t=decodeTryoutDescription(rows[0].description)}
+   const rows=await supabaseRequest<any[]>(`wacawaci_resources?kind=eq.mentor_tryout&select=id,title,description,level&order=created_at.desc`);
+   const row=rows.find((item:any)=>String(item.id)===String(id||""));
+   if(row){t=decodeTryoutDescription(row.description);if(t)t.level=String(row.level||t.level||"")}
   }
   if(!t||!Array.isArray(t.questions)||t.questions.length!==160||t.level!=="mandor")return res.status(404).json({detail:"Try out UTBABY #1 level MANDOR tidak ditemukan atau tidak lengkap."});
   const body=bodyOf(req),answers=body.answers||{},total=t.questions.length;
