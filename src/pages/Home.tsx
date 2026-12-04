@@ -2323,6 +2323,9 @@ export default function Home() {
       });
       toast.success(`Skor IRT-like kamu ${result.score}!`);
     },
+    onError: (error) => {
+      toast.error(error instanceof Error ? error.message : "Hasil ujian gagal dihitung. Coba kirim ulang.");
+    },
   });
   const verifyMentorMutation = useMutation({
     mutationFn: () =>
