@@ -1,7 +1,6 @@
-import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { supabaseConfigured, supabaseRequest } from "../../_lib/supabase.js";
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+export default async function handler(req: any, res: any) {
   if (req.method !== "GET") return res.status(405).json({ detail: "Method not allowed" });
   if (!supabaseConfigured()) return res.status(503).json({ detail: "Koneksi database UTBABY belum aktif di Vercel." });
   const id = String(req.query.id || "");
