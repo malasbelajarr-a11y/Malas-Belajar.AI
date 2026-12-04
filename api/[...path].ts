@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
-import { accessCodeAlreadyUsed, findStudent, listStudents, markAccessCodeUsed, passwordMatches, publicStudent, saveStudent, setStudentActive } from "./_lib/studentStore";
-import { supabaseConfigured, supabaseRequest } from "./_lib/supabase";
+import { accessCodeAlreadyUsed, findStudent, listStudents, markAccessCodeUsed, passwordMatches, publicStudent, saveStudent, setStudentActive } from "./_lib/studentStore.js";
+import { supabaseConfigured, supabaseRequest } from "./_lib/supabase.js";
 
 type Level = "nguli" | "mandor" | "supervisor";
 interface MentorQuestion { id:string; chapter:string; chapter_label:string; number:number; difficulty:string; topic:string; prompt:string; answer:string; steps:string[]; is_final:boolean; options:string[]; correct_option:number|null; irt_difficulty:number; irt_discrimination:number; level:string; trap_tip:string; video_url:string; file_url:string; }
