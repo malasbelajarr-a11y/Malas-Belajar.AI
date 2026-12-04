@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { accessCodeAlreadyUsed, findStudent, listStudents, markAccessCodeUsed, passwordMatches, publicStudent, saveStudent, setStudentActive } from "./_lib/studentStore.js";
+import { accessCodeAlreadyUsed, findStudent, listStudents, markAccessCodeUsed, passwordMatches, publicStudent, saveStudent, setStudentActive, setStudentLevel } from "./_lib/studentStore.js";
 import { supabaseConfigured, supabaseRequest } from "./_lib/supabase.js";
 
 type Level = "nguli" | "mandor" | "supervisor";
@@ -38,10 +38,33 @@ async function auth(req:any,res:any,path:string){
  const body=bodyOf(req),order:Level[]=["nguli","mandor","supervisor"];
  if(path==="/api/auth/me"&&req.method==="GET"){const s=readSession(req);if(!s?.id)return res.status(200).json(null);const st=(await listStudents()).find(x=>x.id===String(s.id));return res.status(200).json(st?publicStudent(st):null)}
  if(path==="/api/auth/logout"&&req.method==="POST"){res.setHeader("Set-Cookie","mls_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure");return res.status(200).json({ok:true})}
+ if(path==="/api/auth/level"&&req.method==="PATCH"){
+  const session=readSession(req);
+  if(!session?.id)return res.status(401).json({detail:"Silakan login terlebih dahulu."});
+  const student=(await listStudents()).find(item=>item.id===String(session.id));
+  if(!student)return res.status(401).json({detail:"Sesi siswa tidak ditemukan. Silakan login ulang."});
+  const requested=String(body.level||"").trim().toLowerCase() as Level;
+  if(!order.includes(requested))return res.status(400).json({detail:"Level tujuan tidak valid."});
+  const currentIndex=order.indexOf(student.level),targetIndex=order.indexOf(requested);
+  if(targetIndex===currentIndex)return res.status(200).json(publicStudent(student));
+  if(targetIndex<currentIndex){
+    const updated=await setStudentLevel(student,requested);
+    setCookie(res,updated);
+    return res.status(200).json(publicStudent(updated));
+  }
+  if(targetIndex!==currentIndex+1)return res.status(400).json({detail:"Kenaikan level harus bertahap: NGULI → MANDOR → SUPERVISOR."});
+  const code=String(body.access_code||body.accessCode||body.code||"").trim().toUpperCase();
+  if(!code)return res.status(400).json({detail:"Naik level wajib menggunakan kode akses dari mentor."});
+  if(await levelFromCode(code)!==requested)return res.status(400).json({detail:"Kode akses tidak valid atau bukan untuk level tujuan."});
+  if(await accessCodeAlreadyUsed(code))return res.status(409).json({detail:"Kode akses ini sudah pernah digunakan."});
+  const updated=await markAccessCodeUsed(student,code,requested);
+  setCookie(res,updated);
+  return res.status(200).json(publicStudent(updated));
+ }
  if(path==="/api/auth/register"&&req.method==="POST"){
   const session=readSession(req),sessionStudent=session?.id?(await listStudents()).find(s=>s.id===String(session.id)):null;
   const requestedLevel=String(body.level||"").trim().toLowerCase() as Level,code=String(body.access_code||body.accessCode||body.code||"").trim().toUpperCase();
-  if(sessionStudent&&order.includes(requestedLevel)&&code&&order.indexOf(requestedLevel)>order.indexOf(sessionStudent.level)){if(await levelFromCode(code)!==requestedLevel)return res.status(400).json({detail:"Kode akses tidak sesuai dengan level tujuan."});const updated=await markAccessCodeUsed(sessionStudent,code,requestedLevel);setCookie(res,updated);return res.status(200).json(publicStudent(updated))}
+  if(sessionStudent&&order.includes(requestedLevel)&&code&&order.indexOf(requestedLevel)===order.indexOf(sessionStudent.level)+1){if(await levelFromCode(code)!==requestedLevel)return res.status(400).json({detail:"Kode akses tidak sesuai dengan level tujuan."});if(await accessCodeAlreadyUsed(code))return res.status(409).json({detail:"Kode akses ini sudah pernah digunakan."});const updated=await markAccessCodeUsed(sessionStudent,code,requestedLevel);setCookie(res,updated);return res.status(200).json(publicStudent(updated))}
   const name=String(body.name||"").trim(),email=String(body.email||"").trim().toLowerCase(),password=String(body.password||"");
   if(!name||!email||!password||!code)return res.status(400).json({detail:"Nama, email, password, dan kode akses wajib diisi."});
   if(password.length<6)return res.status(400).json({detail:"Password minimal 6 karakter."});
@@ -80,7 +103,7 @@ async function liveClasses(req:any,res:any,path:string){
 }
 async function content(req:any,res:any,path:string){
  if(path==="/api/rodi/module"&&req.method==="GET"){
-  const {default:app}=await import("../server");
+  const {default:app}=await import("../server.ts");
   const original:any = await new Promise((resolve,reject)=>{
     const originalJson=res.json.bind(res);
     res.json=(value:any)=>{res.json=originalJson;resolve(value);return res};
@@ -118,12 +141,8 @@ async function content(req:any,res:any,path:string){
 if(path==="/api/utbaby/sessions"&&req.method==="POST"){const t=await buildMentorTryout(bodyOf(req));if(!t.questions.length)return res.status(400).json({detail:"Bank soal belum berisi soal untuk level ini."});mentorTryouts.unshift(t);if(supabaseConfigured())await saveMentorResource({id:t.id,kind:"mentor_tryout",title:t.title,description:JSON.stringify(t),url:"",is_public:true,created_by:"mentor",level:t.level});return res.status(201).json(t)}
  if(path==="/api/utbaby/sessions"&&req.method==="GET"){
   if(!supabaseConfigured())return res.status(503).json({detail:"Database UTBABY belum terhubung."});
-  const rows=await supabaseRequest<any[]>("wacawaci_resources?kind=eq.mentor_tryout&level=eq.mandor&select=id,title,description,level&order=created_at.desc");
-  const sessions=rows.map((row:any)=>{
-   const data=JSON.parse(String(row.description||"{}"));
-   if(!Array.isArray(data.questions))throw new Error("Paket UTBABY tidak memiliki daftar soal yang valid.");
-   return {id:String(data.id||row.id),title:String(data.title||row.title||"UTBABY #1"),description:String(data.description||""),duration_minutes:Number(data.duration_minutes||195),question_count:Number(data.question_count||data.questions.length),status:String(data.status||"active"),max_score:Number(data.max_score||800),level:"mandor"};
-  }).filter((item:any)=>item.id==="mls-utbk-full-2026-11-11");
+  const rows=await supabaseRequest<any[]>("wacawaci_resources?kind=eq.mentor_tryout&level=eq.mandor&id=eq.mls-utbk-full-2026-11-11&select=id,title,level&limit=1");
+  const sessions=rows.map((row:any)=>({id:String(row.id),title:String(row.title||"UTBABY #1"),description:"Simulasi UTBK 7 subtes",duration_minutes:195,question_count:160,status:"active",max_score:800,level:"mandor"}));
   return res.status(200).json(sessions);
  }
  if(path.startsWith("/api/utbaby/sessions/")&&req.method==="GET"){
@@ -188,4 +207,4 @@ if(path==="/api/utbaby/sessions"&&req.method==="POST"){const t=await buildMentor
  }
  return null;
 }
-export default async function handler(req:any,res:any){const path=normalizePath(req);const raw=String(req.url||"");req.url=path+(raw.includes("?")?`?${raw.split("?")[1]}`:"");try{if(path.startsWith("/api/auth/")){const r=await auth(req,res,path);if(r!==null)return r}if(path.startsWith("/api/admin/")){const r=await admin(req,res,path);if(r!==null)return r}if(path==="/api/live-classes"){const r=await liveClasses(req,res,path);if(r!==null)return r}if(path==="/api/rodi/module"||path==="/api/rodi/questions"||path.startsWith("/api/utbaby/")||path==="/api/utbaby/sessions"){const r=await content(req,res,path);if(r!==null)return r}const {default:app}=await import("../server");return app(req,res)}catch(error){console.error("API_HANDLER_ERROR",error);if(!res.headersSent)return res.status(500).json({detail:error instanceof Error?error.message:"Server gagal memproses permintaan."})}}
+export default async function handler(req:any,res:any){const path=normalizePath(req);const raw=String(req.url||"");req.url=path+(raw.includes("?")?`?${raw.split("?")[1]}`:"");try{if(path.startsWith("/api/auth/")){const r=await auth(req,res,path);if(r!==null)return r}if(path.startsWith("/api/admin/")){const r=await admin(req,res,path);if(r!==null)return r}if(path==="/api/live-classes"){const r=await liveClasses(req,res,path);if(r!==null)return r}if(path==="/api/rodi/module"||path==="/api/rodi/questions"||path.startsWith("/api/utbaby/")||path==="/api/utbaby/sessions"){const r=await content(req,res,path);if(r!==null)return r}const {default:app}=await import("../server.ts");return app(req,res)}catch(error){console.error("API_HANDLER_ERROR",error);if(!res.headersSent)return res.status(500).json({detail:error instanceof Error?error.message:"Server gagal memproses permintaan."})}}
