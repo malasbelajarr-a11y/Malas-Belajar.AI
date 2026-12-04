@@ -2227,13 +2227,13 @@ export default function Home() {
   });
   const sessionsQuery = useQuery({
     queryKey: ["utbaby-sessions", user?.level],
-    queryFn: () => apiGet<TryoutSummary[]>(`/utbaby/sessions?level=${user?.level ?? ""}`),
+    queryFn: () => apiGet<TryoutSummary[]>(`/utbaby?action=sessions&level=${user?.level ?? ""}`),
     enabled: Boolean(user && user.level === "mandor" && view === "utbaby"),
     retry: false,
   });
   const tryoutQuery = useQuery({
     queryKey: ["utbaby-detail", selectedSession, user?.level],
-    queryFn: () => apiGet<TryoutDetail>(`/utbaby/sessions/${selectedSession}`),
+    queryFn: () => apiGet<TryoutDetail>(`/utbaby?action=detail&id=${encodeURIComponent(selectedSession)}&level=${user?.level ?? ""}`),
     enabled: Boolean(user && user.level === "mandor" && view === "utbaby" && selectedSession),
     retry: false,
   });
@@ -2241,7 +2241,7 @@ export default function Home() {
     queryKey: ["leaderboard", selectedSession],
     queryFn: () =>
       apiGet<LeaderboardEntry[]>(
-        `/utbaby/leaderboard?session_id=${selectedSession}`,
+        `/utbaby?action=leaderboard&session_id=${encodeURIComponent(selectedSession)}`,
       ),
     enabled: Boolean(user && user.level === "mandor" && view === "utbaby"),
     retry: false,
@@ -2281,7 +2281,7 @@ export default function Home() {
   });
   const submitTryoutMutation = useMutation({
     mutationFn: () =>
-      apiPost<TryoutResult>(`/utbaby/sessions/${selectedSession}/submit`, {
+      apiPost<TryoutResult>(`/utbaby?action=submit&id=${encodeURIComponent(selectedSession)}`, {
         participant: user?.name ?? "Siswa MLS",
         answers: tryoutAnswers,
       }),
