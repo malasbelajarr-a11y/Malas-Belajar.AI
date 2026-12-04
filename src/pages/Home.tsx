@@ -249,7 +249,7 @@ async function requestStudentLevelChange(user: User, newLevel: Level): Promise<U
   const currentIndex = levelOrder.indexOf(user.level);
   const targetIndex = levelOrder.indexOf(newLevel);
   if (targetIndex === currentIndex) return user;
-  if (targetIndex < currentIndex) return requestStudentLevelChange(user, newLevel);
+  if (targetIndex < currentIndex) return apiPatch<User>("/auth/level", { level: newLevel });
   if (targetIndex !== currentIndex + 1) throw new Error("Kenaikan level harus bertahap: NGULI → MANDOR → SUPERVISOR.");
   const code = window.prompt("Untuk naik ke " + levels[newLevel].label + ", masukkan kode akses dari mentor:");
   if (!code?.trim()) throw new Error("Perpindahan level dibatalkan. Kode akses wajib untuk naik level.");
