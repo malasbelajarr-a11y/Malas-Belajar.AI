@@ -59,26 +59,10 @@ export const apiGet = <T>(path: string) => request<T>("GET", path);
 export const apiPost = <T>(path: string, body?: JsonBody) => request<T>("POST", path, body ?? null);
 export const apiPut = <T>(path: string, body?: JsonBody) => request<T>("PUT", path, body ?? null);
 
-export const apiPatch = <T>(path: string, body?: JsonBody) => {
-  if (path === "/auth/level" && typeof window !== "undefined") {
-    const current = body && typeof body === "object" && !Array.isArray(body)
-      ? body as Record<string, unknown>
-      : {};
-    if (!current.access_code && !current.code) {
-      const code = window.prompt("Masukkan kode akses untuk naik ke level tujuan:");
-      if (!code?.trim()) {
-        return Promise.reject(
-          new ApiError(400, { detail: "Kode akses wajib diisi untuk naik level." }),
-        );
-      }
-      return request<T>("PATCH", path, {
-        ...current,
-        access_code: code.trim().toUpperCase(),
-      });
-    }
-  }
-  return request<T>("PATCH", path, body ?? null);
-};
+// Level access rules are enforced by the server. Do not prompt here:
+// downgrades are intentionally code-free; upgrades send their code explicitly.
+export const apiPatch = <T>(path: string, body?: JsonBody) =>
+  request<T>("PATCH", path, body ?? null);
 
 export const apiDelete = <T>(path: string) => request<T>("DELETE", path);
 export const apiUpload = <T>(path: string, body: FormData) => request<T>("POST", path, body);
