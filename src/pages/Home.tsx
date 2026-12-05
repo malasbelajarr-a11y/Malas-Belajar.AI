@@ -2263,7 +2263,6 @@ export default function Home() {
   const [resourceTitle, setResourceTitle] = useState("");
   const [resourceDescription, setResourceDescription] = useState("");
   const [resourceUrl, setResourceUrl] = useState("");
-  const [resourceFile, setResourceFile] = useState<File | null>(null);
   const [liveTitle, setLiveTitle] = useState("");
   const [liveUrl, setLiveUrl] = useState("");
   const [liveStarts, setLiveStarts] = useState("");
@@ -2457,15 +2456,7 @@ export default function Home() {
   });
   const resourceMutation = useMutation({
     mutationFn: async () => {
-      if (resourceFile) {
-        const form = new FormData();
-        form.append("file", resourceFile);
-        return apiUpload<Resource>(
-          `/wacawaci/upload?mentor_code=${encodeURIComponent(mentorCode)}&kind=${resourceKind}&title=${encodeURIComponent(resourceTitle)}&description=${encodeURIComponent(resourceDescription)}&level=${codeLevel}&subtest=${resourceSubtest}`,
-          form,
-        );
-      }
-      return apiPost<Resource>("/mentor-content-v2?action=wacawaci", {
+return apiPost<Resource>("/mentor-content-v2?action=wacawaci", {
         mentor_code: mentorCode,
         kind: resourceKind,
         title: resourceTitle,
@@ -2480,7 +2471,6 @@ export default function Home() {
       queryClient.invalidateQueries({ queryKey: ["wacawaci"] });
       toast.success("Materi WACAWACI berhasil disimpan.");
       setResourceTitle("");
-      setResourceFile(null);
     },
   });
   const liveMutation = useMutation({
@@ -2978,16 +2968,12 @@ export default function Home() {
               <Input
                 value={resourceUrl}
                 onChange={(event) => setResourceUrl(event.target.value)}
-                placeholder="URL opsional"
+                placeholder="Link Google Drive (wajib untuk materi manual)"
                 data-testid="admin-resource-url-input"
               />
-              <Input
-                type="file"
-                onChange={(event) =>
-                  setResourceFile(event.target.files?.[0] ?? null)
-                }
-                data-testid="admin-resource-file-input"
-              />
+              <p className="rounded-lg border border-violet-200 bg-violet-50 p-3 text-xs text-violet-900">
+                File WACAWACI dibaca otomatis dari folder Google Drive utama. Upload file langsung ke folder Drive sesuai subtes dan level, lalu tempel link Drive di atas bila ingin menambahkan materi manual.
+              </p>
               <LevelSelect value={codeLevel} onChange={setCodeLevel} />
               <PixelButton
                 className="bg-pink-300 px-5 py-3 text-violet-950"
