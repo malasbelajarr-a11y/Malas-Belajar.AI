@@ -289,6 +289,14 @@ function LevelAccessPrompt({
 const normalize = (value: string) =>
   value.toLowerCase().replaceAll("−", "-").replace(/\s+/g, "");
 
+function getGoogleDrivePreviewUrl(rawUrl: string): string {
+  const url = String(rawUrl || "").trim();
+  const fileId = url.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([a-zA-Z0-9_-]+)/)?.[1]
+    || url.match(/docs\.google\.com\/(?:document|spreadsheets|presentation)\/d\/([a-zA-Z0-9_-]+)/)?.[1];
+  if (!fileId) return url;
+  return `https://drive.google.com/file/d/${fileId}/preview`;
+}
+
 function getRodiCorrectOption(question: Question): number {
   const options = Array.isArray(question.options) ? question.options : [];
   const answer = normalize(String(question.answer ?? ""));
@@ -2229,8 +2237,9 @@ export default function Home() {
   const [rodiSubmitted, setRodiSubmitted] = useState(false);
   const [resourceKind, setResourceKind] = useState("module");
   const [resourceSubtest, setResourceSubtest] = useState("pu");
-  const [wacaKindFilter, setWacaKindFilter] = useState("all");
+  const [wacaKindFilter, setWacaKindFilter] = useState("module");
   const [wacaSubtestFilter, setWacaSubtestFilter] = useState("");
+  const [selectedWacaResource, setSelectedWacaResource] = useState<Resource | null>(null);
   const [selectedSession, setSelectedSession] = useState("mls-utbk-full-2026-11-11");
   const [activeQuestionIndex, setActiveQuestionIndex] = useState(0);
   const [flaggedQuestions, setFlaggedQuestions] = useState<Record<string, boolean>>({});
@@ -2524,7 +2533,8 @@ export default function Home() {
     setNotificationsOpen(false);
     if (next === "wacawaci") {
       setWacaSubtestFilter("");
-      setWacaKindFilter("all");
+      setWacaKindFilter("module");
+      setSelectedWacaResource(null);
       queryClient.invalidateQueries({ queryKey: ["wacawaci", user?.level] });
     }
     if (next === "rodi" || next === "utbaby") {
@@ -2537,18 +2547,20 @@ export default function Home() {
       });
     }
   };
+  const chapterQuestions = useMemo(
+    () => (moduleQuery.data?.questions ?? []).filter((item) => item.chapter === activeChapter),
+    [moduleQuery.data, activeChapter],
+  );
+  const rodiCategories = useMemo(() => Array.from(new Set(
+    chapterQuestions.map((item) => String((item as any).subbab || item.topic || "").trim()).filter(Boolean),
+  )), [chapterQuestions]);
   const activeQuestions = useMemo(() => {
-    const chapterQuestions = (moduleQuery.data?.questions ?? []).filter(
-      (item) => item.chapter === activeChapter,
-    );
     if (!activeSubbab) return chapterQuestions;
-    const selected = chapterQuestions.filter((item) => {
-      const topic = String(item.topic || "").toLowerCase();
-      const subbab = String((item as any).subbab || "").toLowerCase();
-      return topic.includes(activeSubbab.toLowerCase()) || subbab.includes(activeSubbab.toLowerCase());
+    return chapterQuestions.filter((item) => {
+      const category = String((item as any).subbab || item.topic || "").trim().toLowerCase();
+      return category === activeSubbab.trim().toLowerCase();
     });
-    return selected.length ? selected : chapterQuestions;
-  }, [moduleQuery.data, activeChapter, activeSubbab]);
+  }, [chapterQuestions, activeSubbab]);
   const displayedQuestions = showAllQuestions
     ? activeQuestions
     : activeQuestions.slice(0, 6);
@@ -3131,20 +3143,8 @@ export default function Home() {
               <div className="mt-4 rounded-xl border-2 border-violet-950 bg-white p-4">
                 <p className="pixel-label">PAKET SUBBAB</p>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {(activeChapter === "pu"
-                    ? ["Silogisme","Implikasi","Bimplikasi","Penalaran Deduktif","Penalaran Induktif","Analogi"]
-                    : activeChapter === "pk"
-                      ? ["Bilangan","Aljabar","Fungsi","Geometri","Statistika","Kecukupan Data"]
-                      : activeChapter === "pbm"
-                        ? ["Ide Pokok","Kalimat Efektif","Konjungsi","Kepaduan Paragraf","Ejaan"]
-                        : activeChapter === "ppu"
-                          ? ["Makna Kata","Sinonim & Antonim","Makna Kontekstual","Istilah"]
-                          : activeChapter === "lit_inggris"
-                            ? ["Main Idea","Detail Information","Inference","Author Purpose & Tone","Vocabulary"]
-                            : activeChapter === "lit_indo"
-                              ? ["Ide Pokok & Isi Teks","Inferensi","Sikap Penulis","Makna Konteks","Evaluasi Argumen"]
-                              : ["Pemodelan","Aritmetika","Aljabar","Data & Statistika","Peluang","Optimasi"]
-                  ).map((subbab) => (
+                  <button type="button" onClick={() => { setActiveSubbab(""); setAnswers({}); setRodiSubmitted(false); }} className={"rounded-lg border-2 border-violet-950 px-3 py-2 text-xs font-black " + (!activeSubbab ? "bg-yellow-300" : "bg-violet-50")}>SEMUA KATEGORI</button>
+                  {rodiCategories.map((subbab) => (
                     <button key={subbab} type="button" onClick={() => {
                       setActiveSubbab(subbab);
                       setAnswers({});
@@ -3362,109 +3362,72 @@ export default function Home() {
         </main>
       )}
       {view === "wacawaci" && (
-        <main
-          className="min-h-screen bg-pink-50 px-5 py-8"
-          data-testid="wacawaci-locker"
-        >
+        <main className="min-h-screen bg-pink-50 px-5 py-8" data-testid="wacawaci-locker">
           <div className="mx-auto max-w-7xl">
-            <LockerTitle
-              color="bg-pink-300"
-              title="WACAWACI"
-              subtitle={`Loker materi ${levels[safeUser.level].label}`}
-            />
-            <section
-              className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
-              data-testid="wacawaci-subtest-locker-grid"
-            >
-              <button type="button" onClick={() => setWacaSubtestFilter("")} className={`pixel-card p-4 text-left ${!wacaSubtestFilter ? "bg-yellow-300" : "bg-white"}`} data-testid="wacawaci-locker-all">
-                <span className="font-mono text-xs font-black text-violet-700">ALL</span>
-                <p className="mt-3 text-sm font-black text-violet-950">Semua Subtes</p>
-              </button>
-              {WACAWACI_SUBTESTS.map(([id, label], index) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setWacaSubtestFilter(id)}
-                  className={`pixel-card p-4 text-left transition ${wacaSubtestFilter === id ? "bg-yellow-300" : "bg-white"}`}
-                  data-testid={`wacawaci-locker-${id}`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-black text-violet-700">
-                      0{index + 1}
-                    </span>
-                    <span className="text-xs font-black text-violet-950">LOKER</span>
+            <LockerTitle color="bg-pink-300" title="WACAWACI" subtitle={`Loker materi ${levels[safeUser.level].label}`} />
+            {!selectedWacaResource ? (
+              <>
+                <section className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="wacawaci-subtest-locker-grid">
+                  {WACAWACI_SUBTESTS.map(([id, label], index) => (
+                    <button key={id} type="button" onClick={() => { setWacaSubtestFilter(id); setWacaKindFilter("module"); }}
+                      className={`pixel-card p-4 text-left transition ${wacaSubtestFilter === id ? "bg-yellow-300" : "bg-white"}`}
+                      data-testid={`wacawaci-locker-${id}`}>
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono text-xs font-black text-violet-700">0{index + 1}</span>
+                        <span className="text-xs font-black text-violet-950">LOKER</span>
+                      </div>
+                      <p className="mt-3 text-sm font-black text-violet-950">{label}</p>
+                      <span className="mt-4 inline-flex text-xs font-black text-pink-600">BUKA MATERI <ChevronRight className="ml-1 h-4 w-4" /></span>
+                    </button>
+                  ))}
+                </section>
+                {wacaSubtestFilter && (
+                  <>
+                    <div className="mt-6 flex flex-wrap items-center gap-3">
+                      <Button variant="outline" onClick={() => setWacaSubtestFilter("")}> <ChevronLeft className="mr-1 h-4 w-4" /> SEMUA SUBTES</Button>
+                      <div className="flex flex-wrap gap-2">
+                        <PixelButton onClick={() => setWacaKindFilter("module")} className={`px-5 py-3 ${wacaKindFilter === "module" ? "bg-yellow-300" : "bg-white"}`} data-testid="wacawaci-module-tab"><FileText className="mr-2 inline h-4 w-4" /> MODUL</PixelButton>
+                        <PixelButton onClick={() => setWacaKindFilter("video")} className={`px-5 py-3 ${wacaKindFilter === "video" ? "bg-pink-300" : "bg-white"}`} data-testid="wacawaci-video-tab"><Video className="mr-2 inline h-4 w-4" /> VIDEO</PixelButton>
+                      </div>
+                    </div>
+                    {resourcesQuery.isLoading && <p className="mt-5 rounded-xl bg-white p-5 text-sm font-bold text-violet-900">Memuat materi dari Google Drive...</p>}
+                    {resourcesQuery.isError && <p className="mt-5 rounded-xl border-2 border-pink-500 bg-white p-4 text-sm font-bold text-pink-700">Materi gagal dimuat. Coba refresh halaman.</p>}
+                    {!resourcesQuery.isLoading && !resourcesQuery.isError && !filteredResources.length && (
+                      <div className="mt-5 rounded-xl border-2 border-dashed border-violet-300 bg-white p-8 text-center">
+                        <p className="font-black text-violet-950">Belum ada {wacaKindFilter === "video" ? "video" : "modul"} untuk subtes ini.</p>
+                        <p className="mt-1 text-xs text-slate-500">File Google Drive yang diunggah mentor akan muncul di sini.</p>
+                      </div>
+                    )}
+                    <section className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                      {filteredResources.map((resource) => (
+                        <article key={resource.id} className="pixel-card flex flex-col bg-white p-5" data-testid={`resource-card-${resource.id}`}>
+                          <Badge>{resource.kind === "video" ? "VIDEO" : "MODUL"}</Badge>
+                          <h2 className="mt-4 text-lg font-black text-violet-950">{resource.title}</h2>
+                          <p className="mt-2 flex-1 text-sm leading-relaxed text-slate-600">{resource.description}</p>
+                          <Button className="mt-5 w-full bg-yellow-300 font-black text-violet-950 hover:bg-yellow-400" onClick={() => setSelectedWacaResource(resource)} data-testid={`resource-open-${resource.id}`}>BUKA {resource.kind === "video" ? "VIDEO" : "MODUL"} <ChevronRight className="ml-1 h-4 w-4" /></Button>
+                        </article>
+                      ))}
+                    </section>
+                  </>
+                )}
+                {!wacaSubtestFilter && <p className="mt-5 rounded-xl border-2 border-violet-200 bg-white p-5 text-center text-sm font-bold text-violet-900">Pilih salah satu subtes untuk membuka modul atau video pembelajaran.</p>}
+              </>
+            ) : (
+              <section className="mt-6">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <Button variant="outline" onClick={() => setSelectedWacaResource(null)}><ChevronLeft className="mr-1 h-4 w-4" /> KEMBALI KE MATERI</Button>
+                  <a href={selectedWacaResource.url} target="_blank" rel="noreferrer" className="text-xs font-black text-pink-600 underline">BUKA DI GOOGLE DRIVE</a>
+                </div>
+                <div className="pixel-card bg-white p-4">
+                  <Badge>{selectedWacaResource.kind === "video" ? "VIDEO PEMBELAJARAN" : "MODUL PEMBELAJARAN"}</Badge>
+                  <h2 className="mt-3 text-xl font-black text-violet-950">{selectedWacaResource.title}</h2>
+                  <div className="mt-4 overflow-hidden rounded-xl border-2 border-violet-200 bg-slate-100" style={{ minHeight: "70vh" }}>
+                    <iframe title={selectedWacaResource.title} src={getGoogleDrivePreviewUrl(selectedWacaResource.url)} className="h-[70vh] w-full" allow="autoplay" allowFullScreen />
                   </div>
-                  <p className="mt-3 text-sm font-black text-violet-950">{label}</p>
-                </button>
-              ))}
-            </section>
-            <div className="mt-5 flex flex-wrap gap-3">
-              <PixelButton
-                onClick={() => setWacaKindFilter("all")}
-                className={`px-6 py-3 ${wacaKindFilter === "all" ? "bg-violet-200" : "bg-white"}`}
-                data-testid="wacawaci-all-tab"
-              >
-                SEMUA
-              </PixelButton>
-              <PixelButton
-                onClick={() => setWacaKindFilter("video")}
-                className={`px-6 py-3 ${wacaKindFilter === "video" ? "bg-pink-300" : "bg-white"}`}
-                data-testid="wacawaci-video-tab"
-              >
-                <Video className="mr-2 inline h-4 w-4" />
-                VIDEO
-              </PixelButton>
-              <PixelButton
-                onClick={() => setWacaKindFilter("module")}
-                className={`px-6 py-3 ${wacaKindFilter === "module" ? "bg-yellow-300" : "bg-white"}`}
-                data-testid="wacawaci-module-tab"
-              >
-                <FileText className="mr-2 inline h-4 w-4" />
-                MODUL
-              </PixelButton>
-            </div>
-            {resourcesQuery.isError && (
-              <div className="mt-6 rounded-xl border-2 border-pink-500 bg-white p-4 text-sm font-bold text-pink-700">
-                Wacawaci gagal dimuat dari server. Coba refresh halaman; data materi tidak dihapus.
-              </div>
+                  <p className="mt-3 text-xs text-slate-500">Jika pratinjau Google Drive tidak muncul, gunakan tombol “Buka di Google Drive”.</p>
+                </div>
+              </section>
             )}
-            {!resourcesQuery.isLoading && !resourcesQuery.isError && !filteredResources.length && (
-              <div className="mt-6 rounded-xl border-2 border-dashed border-violet-300 bg-white p-8 text-center">
-                <p className="font-black text-violet-950">Belum ada materi di kategori ini.</p>
-                <p className="mt-1 text-xs text-slate-500">Materi mentor yang tersimpan akan muncul di sini otomatis.</p>
-              </div>
-            )}
-            <section className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredResources.map((resource) => (
-                <article
-                  key={resource.id}
-                  className="pixel-card flex flex-col bg-white p-5"
-                  data-testid={`resource-card-${resource.id}`}
-                >
-                  <div className="flex items-center justify-between">
-                    <Badge>{resource.kind}</Badge>
-                    <span className="font-mono text-[10px] uppercase text-violet-600">
-                      {resource.level}
-                    </span>
-                  </div>
-                  <h2 className="mt-4 text-lg font-black text-violet-950">
-                    {resource.title}
-                  </h2>
-                  <p className="mt-2 flex-1 text-sm leading-relaxed text-slate-600">
-                    {resource.description}
-                  </p>
-                  <a
-                    href={resource.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-5 inline-flex items-center font-mono text-xs font-black text-pink-600 underline"
-                    data-testid={`resource-open-${resource.id}`}
-                  >
-                    BUKA LOKER <ChevronRight className="ml-1 h-4 w-4" />
-                  </a>
-                </article>
-              ))}
-            </section>
           </div>
         </main>
       )}
