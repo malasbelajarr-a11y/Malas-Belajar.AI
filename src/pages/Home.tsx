@@ -2222,13 +2222,15 @@ export default function Home() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [mascot, setMascot] = useState(mascots[0]);
   const [activeChapter, setActiveChapter] = useState("pu");
-  const [activeSubbab, setActiveSubbab] = useState("Silogisme");
+  const [activeSubbab, setActiveSubbab] = useState("");
   const [showAllQuestions, setShowAllQuestions] = useState(false);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [solutions, setSolutions] = useState<Record<string, boolean>>({});
   const [rodiSubmitted, setRodiSubmitted] = useState(false);
   const [resourceKind, setResourceKind] = useState("module");
   const [resourceSubtest, setResourceSubtest] = useState("pu");
+  const [wacaKindFilter, setWacaKindFilter] = useState("all");
+  const [wacaSubtestFilter, setWacaSubtestFilter] = useState("");
   const [selectedSession, setSelectedSession] = useState("mls-utbk-full-2026-11-11");
   const [activeQuestionIndex, setActiveQuestionIndex] = useState(0);
   const [flaggedQuestions, setFlaggedQuestions] = useState<Record<string, boolean>>({});
@@ -2521,8 +2523,8 @@ export default function Home() {
     setView(next);
     setNotificationsOpen(false);
     if (next === "wacawaci") {
-      setResourceSubtest("pu");
-      setResourceKind("video");
+      setWacaSubtestFilter("");
+      setWacaKindFilter("all");
       queryClient.invalidateQueries({ queryKey: ["wacawaci", user?.level] });
     }
     if (next === "rodi" || next === "utbaby") {
@@ -2535,29 +2537,26 @@ export default function Home() {
       });
     }
   };
-  const activeQuestions = useMemo(
-    () =>
-      (moduleQuery.data?.questions ?? []).filter((item) => {
-        if (item.chapter !== activeChapter && item.chapter !== "mentor") return false;
-        if (item.chapter === "mentor") return true;
-        const topic = String(item.topic || "").toLowerCase();
-        const subbab = String((item as any).subbab || "").toLowerCase();
-        return !activeSubbab || topic.includes(activeSubbab.toLowerCase()) || subbab.includes(activeSubbab.toLowerCase());
-      }),
-    [moduleQuery.data, activeChapter, activeSubbab],
-  );
+  const activeQuestions = useMemo(() => {
+    const chapterQuestions = (moduleQuery.data?.questions ?? []).filter(
+      (item) => item.chapter === activeChapter,
+    );
+    if (!activeSubbab) return chapterQuestions;
+    const selected = chapterQuestions.filter((item) => {
+      const topic = String(item.topic || "").toLowerCase();
+      const subbab = String((item as any).subbab || "").toLowerCase();
+      return topic.includes(activeSubbab.toLowerCase()) || subbab.includes(activeSubbab.toLowerCase());
+    });
+    return selected.length ? selected : chapterQuestions;
+  }, [moduleQuery.data, activeChapter, activeSubbab]);
   const displayedQuestions = showAllQuestions
     ? activeQuestions
     : activeQuestions.slice(0, 6);
   const filteredResources = (resourcesQuery.data ?? []).filter((item) => {
-    const matchesSubtest = !item.subtest || item.subtest === resourceSubtest;
-    const matchesKind =
-      resourceKind === "video"
-        ? item.kind === "video"
-        : item.kind === "module" ||
-          item.kind === "pdf" ||
-          item.kind === "ringkasan" ||
-          item.kind === "cheatsheet";
+    const matchesSubtest = !wacaSubtestFilter || !item.subtest || item.subtest === wacaSubtestFilter;
+    const matchesKind = wacaKindFilter === "all" ||
+      (wacaKindFilter === "video" ? item.kind === "video" :
+        ["module", "pdf", "ringkasan", "cheatsheet"].includes(item.kind));
     const matchesLevel = !item.level || item.level === "all" || levelOrder.indexOf(item.level as Level) <= levelOrder.indexOf(safeUser.level);
     return matchesSubtest && matchesKind && matchesLevel;
   });
@@ -3377,12 +3376,16 @@ export default function Home() {
               className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
               data-testid="wacawaci-subtest-locker-grid"
             >
+              <button type="button" onClick={() => setWacaSubtestFilter("")} className={`pixel-card p-4 text-left ${!wacaSubtestFilter ? "bg-yellow-300" : "bg-white"}`} data-testid="wacawaci-locker-all">
+                <span className="font-mono text-xs font-black text-violet-700">ALL</span>
+                <p className="mt-3 text-sm font-black text-violet-950">Semua Subtes</p>
+              </button>
               {WACAWACI_SUBTESTS.map(([id, label], index) => (
                 <button
                   key={id}
                   type="button"
-                  onClick={() => setResourceSubtest(id)}
-                  className={`pixel-card p-4 text-left transition ${resourceSubtest === id ? "bg-yellow-300" : "bg-white"}`}
+                  onClick={() => setWacaSubtestFilter(id)}
+                  className={`pixel-card p-4 text-left transition ${wacaSubtestFilter === id ? "bg-yellow-300" : "bg-white"}`}
                   data-testid={`wacawaci-locker-${id}`}
                 >
                   <div className="flex items-center justify-between">
@@ -3395,18 +3398,25 @@ export default function Home() {
                 </button>
               ))}
             </section>
-            <div className="mt-5 flex gap-3">
+            <div className="mt-5 flex flex-wrap gap-3">
               <PixelButton
-                onClick={() => setResourceKind("video")}
-                className={`px-6 py-3 ${resourceKind === "video" ? "bg-pink-300" : "bg-white"}`}
+                onClick={() => setWacaKindFilter("all")}
+                className={`px-6 py-3 ${wacaKindFilter === "all" ? "bg-violet-200" : "bg-white"}`}
+                data-testid="wacawaci-all-tab"
+              >
+                SEMUA
+              </PixelButton>
+              <PixelButton
+                onClick={() => setWacaKindFilter("video")}
+                className={`px-6 py-3 ${wacaKindFilter === "video" ? "bg-pink-300" : "bg-white"}`}
                 data-testid="wacawaci-video-tab"
               >
                 <Video className="mr-2 inline h-4 w-4" />
                 VIDEO
               </PixelButton>
               <PixelButton
-                onClick={() => setResourceKind("module")}
-                className={`px-6 py-3 ${resourceKind === "module" ? "bg-yellow-300" : "bg-white"}`}
+                onClick={() => setWacaKindFilter("module")}
+                className={`px-6 py-3 ${wacaKindFilter === "module" ? "bg-yellow-300" : "bg-white"}`}
                 data-testid="wacawaci-module-tab"
               >
                 <FileText className="mr-2 inline h-4 w-4" />
