@@ -581,7 +581,7 @@ function StudentAccountGateway({
         `Level belajar aktif diganti ke ${levels[updatedUser.level].label}! Seluruh loker disesuaikan.`,
       );
     },
-    onError: () => toast.error("Gagal mengganti level belajar."),
+    onError: (error: any) => toast.error(error?.body?.message || error?.message || "Gagal mengganti level belajar."),
   });
 
   const authMutation = useMutation({
