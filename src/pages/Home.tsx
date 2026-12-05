@@ -35,7 +35,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { apiGet, apiPatch, apiPost, apiPut, apiUpload } from "@/lib/api";
+import { apiGet, apiPatch, apiPost, apiPut } from "@/lib/api";
 import { beginSession, endSession } from "@/lib/session";
 
 type View = "dashboard" | "rodi" | "wacawaci" | "live" | "utbaby" | "mentor";
@@ -3378,7 +3378,7 @@ return apiPost<Resource>("/mentor-content-v2?action=wacawaci", {
                       </div>
                     </div>
                     {resourcesQuery.isLoading && <p className="mt-5 rounded-xl bg-white p-5 text-sm font-bold text-violet-900">Memuat materi dari Google Drive...</p>}
-                    {resourcesQuery.isError && <p className="mt-5 rounded-xl border-2 border-pink-500 bg-white p-4 text-sm font-bold text-pink-700">Materi gagal dimuat. Coba refresh halaman.</p>}
+                    {resourcesQuery.isError && <p className="mt-5 rounded-xl border-2 border-pink-500 bg-white p-4 text-sm font-bold text-pink-700">Materi gagal dimuat: {String((resourcesQuery.error as any)?.body?.message || (resourcesQuery.error as any)?.message || "Coba refresh halaman.")}</p>}
                     {!resourcesQuery.isLoading && !resourcesQuery.isError && !filteredResources.length && (
                       <div className="mt-5 rounded-xl border-2 border-dashed border-violet-300 bg-white p-8 text-center">
                         <p className="font-black text-violet-950">Belum ada {wacaKindFilter === "video" ? "video" : "modul"} untuk subtes ini.</p>
