@@ -2465,7 +2465,7 @@ export default function Home() {
           form,
         );
       }
-      return apiPost<Resource>("/wacawaci/resources", {
+      return apiPost<Resource>("/mentor-content-v2?action=wacawaci", {
         mentor_code: mentorCode,
         kind: resourceKind,
         title: resourceTitle,
@@ -2477,7 +2477,8 @@ export default function Home() {
       });
     },
     onSuccess: () => {
-      toast.success("Konten Wacawaci dipublikasikan dan notifikasi dibuat.");
+      queryClient.invalidateQueries({ queryKey: ["wacawaci"] });
+      toast.success("Materi WACAWACI berhasil disimpan.");
       setResourceTitle("");
       setResourceFile(null);
     },
