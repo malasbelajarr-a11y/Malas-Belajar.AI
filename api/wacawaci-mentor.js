@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 
-const DRIVE_ROOT = "1hUF0G01PZkzRcONhLFRAywGi_qD8AUds";
+const DRIVE_ROOT = "1hUF0G01PZkzRcONhLFRAywGi_qD8AUdsloh";
 
 const ALIASES = [
   ["pu", ["pu", "penalaran umum"]],
