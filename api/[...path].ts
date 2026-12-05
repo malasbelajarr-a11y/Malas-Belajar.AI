@@ -108,40 +108,26 @@ async function liveClasses(req:any,res:any,path:string){
 }
 async function content(req:any,res:any,path:string){
  if(path==="/api/rodi/module"&&req.method==="GET"){
-  const {default:app}=await import("../server.ts");
-  const original:any = await new Promise((resolve,reject)=>{
-    const originalJson=res.json.bind(res);
-    res.json=(value:any)=>{res.json=originalJson;resolve(value);return res};
-    Promise.resolve(app(req,res)).catch(reject);
-  });
-  if(res.headersSent)return res;
-  if(!supabaseConfigured())return res.status(200).json(original);
-  try{
-   const session=readSession(req);
-   const student=session?.id?(await listStudents()).find(s=>s.id===String(session.id)):null;
-   const level=String(student?.level||"nguli");
-   const rows=await supabaseRequest<any[]>("wacawaci_resources?kind=eq.mentor_question&select=*&order=created_at.desc");
-   const mentor=rows.map((r:any)=>{try{return JSON.parse(String(r.description||"{}"))}catch{return null}})
-    .filter((q:any)=>q&&(!q.level||q.level==="all"||q.level===level));
-   const base=original&&Array.isArray(original.questions)?original.questions:[];
-   const merged=[...mentor,...base];
-   return res.status(200).json({...original,total_questions:merged.length,questions:merged});
-  }catch(error){
-   console.error("RODI_MENTOR_BANK_ERROR",error);
-   return res.status(200).json(original);
-  }
+  const session=readSession(req);
+  if(!session?.id)return res.status(401).json({detail:"Silakan login untuk membuka RODI."});
+  const student=(await listStudents()).find(s=>s.id===String(session.id));
+  if(!student)return res.status(401).json({detail:"Sesi siswa tidak ditemukan. Silakan login ulang."});
+  if(!supabaseConfigured())return res.status(503).json({detail:"Database RODI belum terhubung."});
+  const level=String(student.level||"nguli");
+  const rows=await supabaseRequest<any[]>(`wacawaci_resources?kind=eq.rodi_question&level=eq.${encodeURIComponent(level)}&is_public=eq.true&select=*&order=subtest.asc,created_at.asc`);
+  const questions=rows.map((row:any)=>{try{return JSON.parse(String(row.description||"{}"))}catch{return null}})
+    .filter((q:any)=>q&&q.level===level&&Array.isArray(q.options)&&q.options.length>=4&&Number.isInteger(Number(q.correct_option)));
+  return res.status(200).json({title:"RODI · Routine Drilling",subtitle:`Bank soal khusus ${level.toUpperCase()}`,level,total_questions:questions.length,questions});
  }
  if(path==="/api/rodi/questions"&&req.method==="GET"){
-  let rows:any[]=mentorQuestions;
-  if(supabaseConfigured()){
-   const stored=await supabaseRequest<any[]>("wacawaci_resources?kind=eq.mentor_question&select=*&order=created_at.desc");
-   rows=stored.map((r:any)=>{try{return JSON.parse(String(r.description||"{}"))}catch{return null}}).filter(Boolean);
-  }
   const session=readSession(req);
-  const student=session?.id?(await listStudents()).find(s=>s.id===String(session.id)):null;
-  const level=String(student?.level||"");
-  if(level)rows=rows.filter((q:any)=>!q.level||q.level==="all"||q.level===level);
-  return res.status(200).json(rows);
+  if(!session?.id)return res.status(401).json({detail:"Silakan login untuk membuka RODI."});
+  const student=(await listStudents()).find(s=>s.id===String(session.id));
+  if(!student)return res.status(401).json({detail:"Sesi siswa tidak ditemukan."});
+  if(!supabaseConfigured())return res.status(503).json({detail:"Database RODI belum terhubung."});
+  const level=String(student.level||"nguli");
+  const rows=await supabaseRequest<any[]>(`wacawaci_resources?kind=eq.rodi_question&level=eq.${encodeURIComponent(level)}&is_public=eq.true&select=*&order=subtest.asc,created_at.asc`);
+  return res.status(200).json(rows.map((r:any)=>{try{return JSON.parse(String(r.description||"{}"))}catch{return null}}).filter((q:any)=>q&&q.level===level));
 }
 if(path==="/api/utbaby/sessions"&&req.method==="POST"){const t=await buildMentorTryout(bodyOf(req));if(!t.questions.length)return res.status(400).json({detail:"Bank soal belum berisi soal untuk level ini."});mentorTryouts.unshift(t);if(supabaseConfigured())await saveMentorResource({id:t.id,kind:"mentor_tryout",title:t.title,description:JSON.stringify(t),url:"",is_public:true,created_by:"mentor",level:t.level});return res.status(201).json(t)}
  if(path==="/api/utbaby/sessions"&&req.method==="GET"){
