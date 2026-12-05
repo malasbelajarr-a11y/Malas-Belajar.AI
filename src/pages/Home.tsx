@@ -245,15 +245,44 @@ const levels: Record<
 };
 const levelOrder: Level[] = ["nguli", "mandor", "supervisor"];
 
-async function requestStudentLevelChange(user: User, newLevel: Level): Promise<User> {
+async function requestStudentLevelChange(user: User, newLevel: Level, accessCode?: string): Promise<User> {
   const currentIndex = levelOrder.indexOf(user.level);
   const targetIndex = levelOrder.indexOf(newLevel);
   if (targetIndex === currentIndex) return user;
   if (targetIndex < currentIndex) return apiPatch<User>("/auth/level", { level: newLevel });
   if (targetIndex !== currentIndex + 1) throw new Error("Kenaikan level harus bertahap: NGULI → MANDOR → SUPERVISOR.");
-  const code = window.prompt("Untuk naik ke " + levels[newLevel].label + ", masukkan kode akses dari mentor:");
-  if (!code?.trim()) throw new Error("Perpindahan level dibatalkan. Kode akses wajib untuk naik level.");
-  return apiPatch<User>("/auth/level", { level: newLevel, access_code: code.trim().toUpperCase() });
+  if (!accessCode?.trim()) throw new Error("Masukkan kode akses mentor untuk naik level.");
+  return apiPatch<User>("/auth/level", { level: newLevel, access_code: accessCode.trim().toUpperCase() });
+}
+
+function LevelAccessPrompt({
+  targetLevel, value, onChange, onConfirm, onCancel, isPending,
+}: {
+  targetLevel: Level;
+  value: string;
+  onChange: (value: string) => void;
+  onConfirm: () => void;
+  onCancel: () => void;
+  isPending: boolean;
+}) {
+  return (
+    <div className="mt-3 rounded-lg border-2 border-violet-950 bg-yellow-50 p-3 text-violet-950 shadow-[2px_2px_0_#2e1065]" data-testid="level-access-prompt">
+      <p className="text-[11px] font-black uppercase">Kode untuk naik ke {levels[targetLevel].label}</p>
+      <input
+        value={value}
+        onChange={(event) => onChange(event.target.value.toUpperCase().replace(/\s+/g, ""))}
+        placeholder="Masukkan kode mentor"
+        autoComplete="off"
+        autoCapitalize="characters"
+        className="mt-2 h-10 w-full rounded-md border-2 border-violet-950 bg-white px-3 font-mono text-sm font-bold uppercase tracking-wider"
+        data-testid="level-access-code-input"
+      />
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <button type="button" onClick={onCancel} disabled={isPending} className="rounded-md border-2 border-violet-950 bg-white px-2 py-2 text-xs font-bold">Batal</button>
+        <button type="button" onClick={onConfirm} disabled={isPending || !value.trim()} className="rounded-md border-2 border-violet-950 bg-violet-900 px-2 py-2 text-xs font-bold text-white disabled:opacity-50">{isPending ? "Memproses..." : "Konfirmasi"}</button>
+      </div>
+    </div>
+  );
 }
 
 
@@ -572,7 +601,7 @@ function StudentAccountGateway({
 
   const switchLevelMutation = useMutation({
     mutationFn: (newLevel: Level) =>
-      requestStudentLevelChange(user, newLevel),
+      requestStudentLevelChange(user, newLevel, accessCode),
     onSuccess: (updatedUser) => {
       setSelectedLevel(updatedUser.level);
       queryClient.setQueryData(["session"], updatedUser);
@@ -1732,14 +1761,16 @@ function AppHeader({
 }) {
   const queryClient = useQueryClient();
   const [levelMenuOpen, setLevelMenuOpen] = useState(false);
+  const [pendingLevel, setPendingLevel] = useState<Level | null>(null);
+  const [levelCode, setLevelCode] = useState("");
   const unread = notifications.filter((item) => !item.read).length;
   const [floatingMascot, setFloatingMascot] = useState<
     (typeof mascots)[number] | null
   >(null);
 
   const switchLevelMutation = useMutation({
-    mutationFn: (newLevel: Level) =>
-      requestStudentLevelChange(user, newLevel),
+    mutationFn: ({ newLevel, accessCode }: { newLevel: Level; accessCode?: string }) =>
+      requestStudentLevelChange(user, newLevel, accessCode),
     onSuccess: (updatedUser) => {
       queryClient.setQueryData(["session"], updatedUser);
       queryClient.invalidateQueries({ queryKey: ["session"] });
@@ -1748,12 +1779,14 @@ function AppHeader({
       queryClient.invalidateQueries({ queryKey: ["wacawaci"] });
       queryClient.invalidateQueries({ queryKey: ["live-classes"] });
       queryClient.invalidateQueries({ queryKey: ["utbaby-sessions"] });
+      setPendingLevel(null);
+      setLevelCode("");
       toast.success(
         `Level belajar aktif diganti ke ${levels[updatedUser.level].label}!`,
       );
       setLevelMenuOpen(false);
     },
-    onError: () => toast.error("Gagal mengganti level belajar."),
+    onError: (error: any) => toast.error(error?.body?.message || error?.message || "Gagal mengganti level belajar."),
   });
 
   useEffect(() => {
@@ -1837,7 +1870,18 @@ function AppHeader({
                       <button
                         key={lvl}
                         type="button"
-                        onClick={() => switchLevelMutation.mutate(lvl)}
+                        onClick={() => {
+                          const currentIndex = levelOrder.indexOf(user.level);
+                          const targetIndex = levelOrder.indexOf(lvl);
+                          if (targetIndex < currentIndex) {
+                            switchLevelMutation.mutate({ newLevel: lvl });
+                          } else if (targetIndex === currentIndex + 1) {
+                            setPendingLevel(lvl);
+                            setLevelCode("");
+                          } else if (targetIndex > currentIndex + 1) {
+                            toast.error("Kenaikan level harus bertahap: NGULI → MANDOR → SUPERVISOR.");
+                          }
+                        }}
                         disabled={switchLevelMutation.isPending}
                         className={`flex items-center justify-between rounded-lg border-2 border-violet-950 p-2 text-left text-xs font-bold transition ${
                           isCurrent
@@ -1857,6 +1901,16 @@ function AppHeader({
                     );
                   })}
                 </div>
+                {pendingLevel && (
+                  <LevelAccessPrompt
+                    targetLevel={pendingLevel}
+                    value={levelCode}
+                    onChange={setLevelCode}
+                    onCancel={() => { setPendingLevel(null); setLevelCode(""); }}
+                    onConfirm={() => switchLevelMutation.mutate({ newLevel: pendingLevel, accessCode: levelCode })}
+                    isPending={switchLevelMutation.isPending}
+                  />
+                )}
               </div>
             )}
           </div>
@@ -1963,9 +2017,11 @@ function Dashboard({
   onMentor?: () => void;
 }) {
   const queryClient = useQueryClient();
+  const [pendingLevel, setPendingLevel] = useState<Level | null>(null);
+  const [levelCode, setLevelCode] = useState("");
   const switchLevelMutation = useMutation({
-    mutationFn: (newLevel: Level) =>
-      requestStudentLevelChange(user, newLevel),
+    mutationFn: ({ newLevel, accessCode }: { newLevel: Level; accessCode?: string }) =>
+      requestStudentLevelChange(user, newLevel, accessCode),
     onSuccess: (updatedUser) => {
       queryClient.setQueryData(["session"], updatedUser);
       queryClient.invalidateQueries({ queryKey: ["session"] });
@@ -1974,11 +2030,13 @@ function Dashboard({
       queryClient.invalidateQueries({ queryKey: ["wacawaci"] });
       queryClient.invalidateQueries({ queryKey: ["live-classes"] });
       queryClient.invalidateQueries({ queryKey: ["utbaby-sessions"] });
+      setPendingLevel(null);
+      setLevelCode("");
       toast.success(
         `Level belajar aktif diganti ke ${levels[updatedUser.level].label}!`,
       );
     },
-    onError: () => toast.error("Gagal mengganti level belajar."),
+    onError: (error: any) => toast.error(error?.body?.message || error?.message || "Gagal mengganti level belajar."),
   });
 
   const lockers = [
@@ -2041,7 +2099,18 @@ function Dashboard({
                     <button
                       key={lvl}
                       type="button"
-                      onClick={() => switchLevelMutation.mutate(lvl)}
+                      onClick={() => {
+                        const currentIndex = levelOrder.indexOf(user.level);
+                        const targetIndex = levelOrder.indexOf(lvl);
+                        if (targetIndex < currentIndex) {
+                          switchLevelMutation.mutate({ newLevel: lvl });
+                        } else if (targetIndex === currentIndex + 1) {
+                          setPendingLevel(lvl);
+                          setLevelCode("");
+                        } else if (targetIndex > currentIndex + 1) {
+                          toast.error("Kenaikan level harus bertahap: NGULI → MANDOR → SUPERVISOR.");
+                        }
+                      }}
                       disabled={switchLevelMutation.isPending}
                       className={`rounded px-2 py-0.5 font-mono text-[10px] font-black uppercase transition ${
                         isCurrent
@@ -2056,6 +2125,16 @@ function Dashboard({
                 })}
               </div>
             </div>
+            {pendingLevel && (
+              <LevelAccessPrompt
+                targetLevel={pendingLevel}
+                value={levelCode}
+                onChange={setLevelCode}
+                onCancel={() => { setPendingLevel(null); setLevelCode(""); }}
+                onConfirm={() => switchLevelMutation.mutate({ newLevel: pendingLevel, accessCode: levelCode })}
+                isPending={switchLevelMutation.isPending}
+              />
+            )}
             <h1
               className="pixel-title mt-4 max-w-4xl text-3xl leading-tight text-white sm:text-5xl"
               data-testid="dashboard-welcome-title"
