@@ -1,4 +1,4 @@
-const ROOT="1hUF0G01PZkzRcONhLFRAywGi_qD8AUds";
+const ROOT="1hUF0G01PZkzRcONhLFRAywGi_qD8AUdsloh";
 const S=[["pu","Penalaran Umum",30],["ppu","Pengetahuan & Pemahaman Umum",20],["pbm","Pemahaman Bacaan & Menulis",20],["pk","Pengetahuan Kuantitatif",20],["lit_indo","Literasi Bahasa Indonesia",30],["lit_inggris","Literasi Bahasa Inggris",20],["pm","Penalaran Matematika",20]];
 const OK=new Set(["MENTOR-MLS","RODI2026","MALASBELAJAR","MLS2026","123456","ADMIN","MENTOR","CECEKOKOMLS"]);
 const cfg=()=>!!(process.env.SUPABASE_URL&&process.env.SUPABASE_SERVICE_ROLE_KEY);
