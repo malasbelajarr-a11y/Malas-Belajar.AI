@@ -18,6 +18,18 @@ async function drive(){
  const key=String(process.env.GOOGLE_DRIVE_API_KEY||"").trim();
  if(!key)throw Error("GOOGLE_DRIVE_API_KEY belum diatur pada deployment produksi.");
  const out=[],seen=new Set();
+ const rootUrl=new URL("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(ROOT));
+ rootUrl.searchParams.set("fields","id,name,mimeType");
+ rootUrl.searchParams.set("supportsAllDrives","true");
+ rootUrl.searchParams.set("key",key);
+ const rootResponse=await fetch(rootUrl.toString());
+ const rootData=await rootResponse.json().catch(()=>({}));
+ if(!rootResponse.ok){
+  const detail=String(rootData?.error?.message||"Google Drive tidak dapat membaca folder utama.");
+  if(rootResponse.status===404)throw Error("Folder utama WACAWACI tidak terlihat oleh Google Drive API. Periksa ID folder dan izin berbagi. Untuk API key, folder harus dapat diakses publik (Anyone with the link: Viewer); jika folder harus privat, gunakan OAuth atau service account. Detail: "+detail);
+  throw Error(detail+" (HTTP "+rootResponse.status+")");
+ }
+ if(rootData?.mimeType!=="application/vnd.google-apps.folder")throw Error("Link WACAWACI bukan folder Google Drive.");
  async function walk(p,inherit="",kind="",level="nguli"){
   if(seen.has(p))return;
   seen.add(p);
@@ -26,23 +38,16 @@ async function drive(){
    const params=new URLSearchParams({
     q:"'"+p+"' in parents and trashed = false",
     pageSize:"1000",
-    fields:"nextPageToken,files(id,name,mimeType,webViewLink,webContentLink,createdTime)",
+    fields:"nextPageToken,files(id,name,mimeType,webViewLink,webContentLink,createdTime,modifiedTime)",
     includeItemsFromAllDrives:"true",
     supportsAllDrives:"true",
-    corpora:"user",
+    corpora:"allDrives",
     key
    });
    if(token)params.set("pageToken",token);
    let r=await fetch("https://www.googleapis.com/drive/v3/files?"+params.toString());
    let x=await r.json().catch(()=>({}));
-   if(!r.ok){
-    params.delete("corpora");
-    params.delete("includeItemsFromAllDrives");
-    params.delete("supportsAllDrives");
-    r=await fetch("https://www.googleapis.com/drive/v3/files?"+params.toString());
-    x=await r.json().catch(()=>({}));
-   }
-   if(!r.ok)throw Error(String(x?.error?.message||"Drive error")+" (HTTP "+r.status+")");
+   if(!r.ok)throw Error(String(x?.error?.message||"Google Drive gagal membaca isi folder")+" (HTTP "+r.status+"; folder "+p+")");
    for(const f of Array.isArray(x.files)?x.files:[]){
     const name=String(f.name||""),fn=norm(name),nextLevel=fn.includes("supervisor")?"supervisor":fn.includes("mandor")?"mandor":fn.includes("nguli")?"nguli":level,s=sub(name)||inherit,m=String(f.mimeType||"");
     if(m==="application/vnd.google-apps.folder")await walk(String(f.id),s,norm(name).includes("video")?"video":kind,nextLevel);
